@@ -307,11 +307,18 @@ test("lưu quản trị, tra cứu và quyền thao tác riêng qua HTTP", { tim
   const noSeats=await (await post({action:"assist",input:{source:"filters",filters:live.filters}})).json();
   assert.deepEqual(noSeats.volunteer,[]);
   assert.deepEqual(noSeats.gaps.find(gap=>gap.mode==="volunteer")?.alternatives,[]);
+  const discoveryPage=origin+"/?cach=tinh-nguyen&vung=quang-nam";
+  const fullView=await fetch(discoveryPage);
+  assert.equal(fullView.status,200);
+  assert.equal((await fullView.text()).includes("class=\"card-content\""),false);
   const cancelled=await post({action:"cancelVolunteer",code:volunteer.code,actionToken:volunteerToken});
   assert.equal(cancelled.status,200);
   assert.equal((await cancelled.json()).booking.status,"cancelled");
   const seatReopened=await (await post({action:"assist",input:{source:"filters",filters:live.filters}})).json();
   assert.equal(seatReopened.volunteer[0].available,1);
+  const reopenedView=await fetch(discoveryPage);
+  assert.equal(reopenedView.status,200);
+  assert.equal((await reopenedView.text()).includes("còn 1 chỗ"),true);
 
   assert.equal((await post({ action: "close", slug }, admin)).status, 200);
   const closedCampaign = await fetch(path);

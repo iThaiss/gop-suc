@@ -23,12 +23,15 @@ export function regionForLocation(location:string) {
 export function mapRegionId(value:unknown) {
   return regions.find(region=>region.id===value)?.id;
 }
+export function mapRegionName(id: MapRegionId) {
+  return regions.find(region=>region.id===id)?.name??id;
+}
 
 export function mapPoint(longitude:number,latitude:number) {
   return {x:(longitude-106.75)/2.7*mapWidth,y:(16.95-latitude)/1.9*mapHeight};
 }
 
-export function mapCampaigns(campaigns:readonly MapCampaign[]) {
+export function mapCampaigns<T extends MapCampaign>(campaigns:readonly T[]) {
   const publicCampaigns=campaigns.filter(campaign=>campaign.status==="active"||campaign.status==="closed");
   const groups=regions.flatMap(region=>{
     const items=publicCampaigns.filter(campaign=>regionForLocation(campaign.location)?.id===region.id);

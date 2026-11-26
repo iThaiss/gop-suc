@@ -198,6 +198,14 @@ export const volunteerShifts = (slug: string) => all<VolunteerShift>(`
   SELECT s.*, (SELECT COUNT(*) FROM volunteer_bookings b WHERE b.shiftId=s.id AND b.status='booked') AS reserved
   FROM volunteer_shifts s WHERE s.slug=? ORDER BY s.startsAt,s.id
 `,slug)
+export const publicOpenShifts = (now:string) => all<VolunteerShift>(`
+  WITH upcoming AS (
+    SELECT s.*, (SELECT COUNT(*) FROM volunteer_bookings b WHERE b.shiftId=s.id AND b.status='booked') AS reserved
+    FROM volunteer_shifts s JOIN campaigns c ON c.slug=s.slug
+    WHERE c.status='active' AND s.startsAt>?
+  )
+  SELECT * FROM upcoming WHERE reserved<capacity ORDER BY startsAt,id
+`,now);
 export const volunteerBooking = (code: string) => get<VolunteerBooking>(`
   SELECT b.code,s.slug,s.id AS "shiftId",s.title,s.location,s.startsAt,b.status
   FROM volunteer_bookings b JOIN volunteer_shifts s ON s.id=b.shiftId WHERE b.code=?

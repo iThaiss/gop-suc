@@ -1,11 +1,14 @@
 import Image from "next/image";
 import Link from "next/link";
-import { HeartHandshake, List, Map as MapIcon, MapPin, PackageCheck, Search, Wallet } from "lucide-react";
+import { HeartHandshake, MapPin, PackageCheck, Wallet } from "lucide-react";
 import { CampaignMap } from "../components/campaign-map";
+import { DiscoveryActions } from "../components/discovery-actions";
+import { DiscoveryToolbar } from "../components/discovery-toolbar";
 import { GivingAssistant } from "../components/giving-assistant";
-import { campaigns, needs } from "../lib/db";
+import { campaigns, needs, publicOpenShifts } from "../lib/db";
 import { categories, money, picture } from "../lib/domain";
-import { mapRegionId } from "../lib/campaign-map";
+import { mapRegionId, regionForLocation } from "../lib/campaign-map";
+import { acceptsDiscoveryMode, discoveryHref, discoveryMode, discoveryOffers, emptyOffers } from "../lib/discovery";
 
 export const dynamic = "force-dynamic";
 
@@ -13,26 +16,24 @@ function searchable(value: string) {
   return value.toLocaleLowerCase("vi").normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d");
 }
 
-export default async function Home({searchParams}: {searchParams:Promise<{nhom?:string;q?:string;kieu?:string;vung?:string}>}) {
+export default async function Home({searchParams}: {searchParams:Promise<{nhom?:string;q?:string;kieu?:string;vung?:string;cach?:string}>}) {
   const params = await searchParams;
   const category = categories.find(name => name === params.nhom) ?? "";
   const query = typeof params.q === "string" ? params.q.trim().slice(0, 90) : "";
   const mapMode=params.kieu==="ban-do";
-  const initialRegion=mapRegionId(params.vung);
-  const [rows,allNeeds] = await Promise.all([campaigns(),needs()]);
+  const region=mapRegionId(params.vung);
+  const mode=discoveryMode(params.cach);
+  const now=new Date();
+  const [rows,allNeeds,openShifts] = await Promise.all([campaigns(),needs(),publicOpenShifts(now.toISOString())]);
   const active = rows.filter(c => c.status === "active");
   const featured = active[0];
-  const filtered = rows.filter(c => (!category || c.category === category) &&
+  const offers=discoveryOffers(rows,allNeeds,openShifts,now.getTime());
+  const searched = rows.filter(c => (!category || c.category === category) &&
     (!query || searchable([c.title, c.location, c.category].join(" ")).includes(searchable(query))));
+  const filtered=searched.filter(c=>(!region||regionForLocation(c.location)?.id===region)&&acceptsDiscoveryMode(offers.get(c.slug)??emptyOffers,mode));
   const total = rows.reduce((sum, c) => sum + c.received, 0);
   const openNeeds = allNeeds.filter(n => n.target > n.received + n.pledged);
-  const filterUrl = (name: string,map=mapMode) => {
-    const search = new URLSearchParams();
-    if (name) search.set("nhom", name);
-    if (query) search.set("q", query);
-    if(map) search.set("kieu","ban-do");
-    return (search.size ? "/?" + search : "/") + "#chien-dich";
-  };
+  const showMap=mapMode&&searched.length>0;
 
   return <div className="shell home">
     <section className="hero masthead">
@@ -55,24 +56,9 @@ export default async function Home({searchParams}: {searchParams:Promise<{nhom?:
     </section>
     <GivingAssistant locations={[...new Set(active.map(c=>c.location))]}/>
     <section className="campaigns" id="chien-dich">
-      <div className="section-head">
-        <div><h2>Tìm chiến dịch</h2><p>Chọn một việc bạn muốn góp sức.</p></div>
-        <form className="campaign-search" action="/#chien-dich">
-          {category && <input type="hidden" name="nhom" value={category}/>}
-          {mapMode && <input type="hidden" name="kieu" value="ban-do"/>}
-          <input aria-label="Tên chiến dịch hoặc khu vực" name="q" type="search" defaultValue={query} placeholder="Tên chiến dịch hoặc khu vực" maxLength={90}/>
-          <button className="icon" type="submit" aria-label="Tìm chiến dịch"><Search size={19}/></button>
-        </form>
-      </div>
-      <div className="discovery-toolbar">
-        <nav className="filters discovery-filters" aria-label="Lọc theo chủ đề">{["",...categories].map(c => <Link key={c} href={filterUrl(c)} aria-current={category === c ? "true" : undefined}>{c || "Tất cả"}</Link>)}</nav>
-        <nav className="discovery-view" aria-label="Cách hiển thị chiến dịch">
-          <Link href={filterUrl(category,false)} aria-current={!mapMode?"page":undefined}><List size={17} aria-hidden="true"/> Danh sách</Link>
-          <Link href={filterUrl(category,true)} aria-current={mapMode?"page":undefined}><MapIcon size={17} aria-hidden="true"/> Bản đồ</Link>
-        </nav>
-      </div>
-      {mapMode&&filtered.length>0 ? <CampaignMap key={`${category}:${query}:${initialRegion??""}`}
-        initialRegion={initialRegion} campaigns={filtered.map(({slug,title,location,category,status})=>({slug,title,location,category,status}))}/> : <div className="cards">{filtered.map(c => {
+      <DiscoveryToolbar category={category} query={query} map={mapMode} mode={mode}/>
+      {showMap ? <CampaignMap key={`${category}:${query}`} mode={mode}
+        campaigns={searched.map(({slug,title,location,category,status})=>({slug,title,location,category,status,offers:offers.get(slug)??emptyOffers}))}/> : <div className="cards">{filtered.map(c => {
         const path = "/chien-dich/" + c.slug;
         const percent = Math.min(100, Math.floor(c.received / c.goal * 100));
         return <article className="card" key={c.slug}>
@@ -85,11 +71,12 @@ export default async function Home({searchParams}: {searchParams:Promise<{nhom?:
             <p className="card-description">{c.description}</p>
             <div className="card-progress"><span><strong>{money(c.received)}</strong> đã góp</span><b>{percent}%</b></div>
             <progress aria-label="Tiến độ tiền đã nhận" value={Math.min(c.received,c.goal)} max={c.goal}/>
+            <DiscoveryActions slug={c.slug} offers={offers.get(c.slug)??emptyOffers} mode={mode}/>
             <Link className="card-link" href={path}>{c.status === "closed" ? "Xem kết quả" : "Xem chiến dịch"}</Link>
           </div>
         </article>;
       })}</div>}
-      {!filtered.length && <div className="empty-campaigns"><p>Chưa tìm thấy chiến dịch phù hợp.</p><Link href={mapMode?"/?kieu=ban-do#chien-dich":"/#chien-dich"}>Xem tất cả chiến dịch</Link></div>}
+      {!showMap&&!filtered.length&&<div className="empty-campaigns"><p>Chưa tìm thấy chiến dịch phù hợp.</p><Link href={discoveryHref({query:"",category:"",mode:"all",map:mapMode})}>Bỏ bộ lọc</Link></div>}
     </section>
   </div>;
 }
