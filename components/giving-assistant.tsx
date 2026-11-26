@@ -11,14 +11,14 @@ const topicLabels={learning:"Đồ dùng học tập",cleaning:"Vật tư vệ s
 const dayLabels={any:"Ngày nào cũng được",today:"Hôm nay",tomorrow:"Ngày mai",weekend:"Cuối tuần gần nhất",mon:"Thứ Hai tới",tue:"Thứ Ba tới",wed:"Thứ Tư tới",thu:"Thứ Năm tới",fri:"Thứ Sáu tới",sat:"Thứ Bảy tới",sun:"Chủ nhật tới"};
 const partLabels={any:"Buổi nào cũng được",morning:"Sáng",afternoon:"Chiều",evening:"Tối"};
 const alternativeLabels={area:"Tìm không giới hạn khu vực",schedule:"Xem ngày hoặc buổi khác",role:"Xem công việc khác"};
-type SearchInput={source:"query";query:string}|{source:"filters";filters:AssistFilters};
+type SearchInput={source:"query";query:string;ai?:true}|{source:"filters";filters:AssistFilters};
 const examples=[
   {label:"Có 15 bộ dụng cụ học tập",query:"Mình có 15 bộ dụng cụ học tập ở Quảng Nam"},
   {label:"Muốn góp đồ và phụ đóng gói",query:"Mình có 15 bộ dụng cụ học tập ở Quảng Nam và muốn phụ đóng gói"},
   {label:"Góp 200k ở Đà Nẵng",query:"Mình muốn góp 200k ở Đà Nẵng"},
 ];
 
-export function GivingAssistant({locations}: {locations:string[]}) {
+export function GivingAssistant({locations,aiEnabled}: {locations:string[];aiEnabled:boolean}) {
   const [query,setQuery]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
@@ -29,11 +29,13 @@ export function GivingAssistant({locations}: {locations:string[]}) {
   const [lastSearch,setLastSearch]=useState<SearchInput>();
   const [originalSearch,setOriginalSearch]=useState<SearchInput>();
   const resultHeading=useRef<HTMLHeadingElement>(null);
+  const reviewHeading=useRef<HTMLHeadingElement>(null);
   const focusResult=useRef(false);
   useEffect(()=>{
     if(!busy&&result&&focusResult.current) {
       focusResult.current=false;
-      if(!result.needsTime) resultHeading.current?.focus();
+      if(result.reviewRequired) reviewHeading.current?.focus();
+      else if(!result.needsTime) resultHeading.current?.focus();
     }
   },[busy,result]);
   function edit(changes:Partial<AssistFilters>) {setFilters(current=>({...current,...changes}));setDirty(true);}
@@ -44,8 +46,8 @@ export function GivingAssistant({locations}: {locations:string[]}) {
     focusResult.current=Boolean(options.focus);
     try {
       const next=await api<AssistResult>({action:"assist",input});
-      setFilters(next.filters);setResult(next);setShow(next.needsTime||!next.filters.modes.length);setDirty(false);
-      setLastSearch(input);setOriginalSearch(options.previous);
+      setFilters(next.filters);setResult(next);setShow(Boolean(next.reviewRequired||next.needsTime||!next.filters.modes.length));setDirty(false);
+      setLastSearch(input.source==="query"&&input.ai?{source:"filters",filters:next.filters}:input);setOriginalSearch(options.previous);
     } catch(err) {setError(err instanceof Error?err.message:"Chưa tìm được gợi ý.");}
     finally {setBusy(false);}
   }
@@ -63,17 +65,19 @@ export function GivingAssistant({locations}: {locations:string[]}) {
       <form className="form" onSubmit={event=>{event.preventDefault();void search({source:"query",query:query.trim()});}}>
         <label>Bạn muốn góp thế nào?<textarea value={query} onChange={event=>setQuery(event.target.value)} disabled={busy} maxLength={220} rows={2} required placeholder="Ví dụ: Mình có 15 bộ dụng cụ học tập ở Quảng Nam, cũng muốn phụ đóng gói"/></label>
         <div className="row"><button className="button" disabled={busy||!hasQuery}><Sparkles size={16} aria-hidden="true"/>{busy?"Đang đối chiếu…":"Tìm gợi ý"}</button>
-          <button type="button" className="button outline" onClick={()=>setShow(current=>!current)} aria-expanded={show} aria-controls={show?"assist-filters":undefined}><SlidersHorizontal size={16} aria-hidden="true"/>{show?"Ẩn điều kiện":result?"Sửa điều kiện":"Tự chọn điều kiện"}</button>
+          {aiEnabled&&<button type="button" className="button outline" disabled={busy||!hasQuery} aria-describedby="assist-ai-notice" onClick={()=>void search({source:"query",query:query.trim(),ai:true},{focus:true})}>Nhờ AI đọc câu này</button>}
+          {!result?.reviewRequired&&<button type="button" className="button outline" onClick={()=>setShow(current=>!current)} aria-expanded={show} aria-controls={show?"assist-filters":undefined}><SlidersHorizontal size={16} aria-hidden="true"/>{show?"Ẩn điều kiện":result?"Sửa điều kiện":"Tự chọn điều kiện"}</button>}
         </div>
+        {aiEnabled&&<small id="assist-ai-notice">Chỉ nút “Nhờ AI đọc câu này” gửi câu hỏi tới OpenRouter. Đừng nhập tên, số điện thoại, địa chỉ nhà hoặc mã phiếu.</small>}
         <div className="ai-examples" aria-label="Câu ví dụ">{examples.map(example=><button key={example.label} type="button" disabled={busy} onClick={()=>void search({source:"query",query:example.query})}>{example.label}</button>)}</div>
       </form>
       <div className="assistant-announcement" role="status" aria-live="polite">
-        {busy?"Đang kiểm tra dữ liệu chiến dịch…":result&&!dirty?found?`Tìm thấy ${found} gợi ý.`:"Chưa có kết quả phù hợp với điều kiện.":null}
+        {busy?"Đang xử lý yêu cầu…":result?.reviewRequired?"Kiểm tra điều kiện trước khi tìm.":result&&!dirty?found?`Tìm thấy ${found} gợi ý.`:"Chưa có kết quả phù hợp với điều kiện.":null}
       </div>
       {error&&<p className="error" role="alert">{error} Bạn vẫn có thể <a href="#chien-dich">xem danh sách chiến dịch</a>.</p>}
       {result&&!dirty&&originalSearch&&<div className="assistant-original">
         <span>Đang xem theo điều kiện đã đổi.</span>
-        <button type="button" className="button outline" disabled={busy} onClick={()=>void search(originalSearch,{focus:true})}><ArrowLeft size={16} aria-hidden="true"/> Về điều kiện ban đầu</button>
+          <button type="button" className="button outline" disabled={busy} onClick={()=>void search(originalSearch,{focus:true})}><ArrowLeft size={16} aria-hidden="true"/> Về điều kiện ban đầu</button>
       </div>}
       {result&&!dirty&&result.filters.modes.length>0&&!show&&<ul className="assistant-tags" aria-label="Điều kiện đã hiểu">
         {result.filters.items.map(item=><li key={item.topic}>{topicLabels[item.topic]}{item.quantity&&item.unit?` · ${item.quantity} ${item.unit}`:""}</li>)}
@@ -82,13 +86,14 @@ export function GivingAssistant({locations}: {locations:string[]}) {
         {result.filters.modes.includes("cash")&&<li>{result.filters.money?`${money(result.filters.money)} mô phỏng`:"Tiền mô phỏng"}</li>}
       </ul>}
       {result&&!dirty&&!show&&result.notes.map(note=><p className="assistant-note" key={note}>{note}</p>)}
-      {show&&<form className="assistant-filters form" id="assist-filters" onSubmit={e=>{e.preventDefault();if(!needsSchedule) void search({source:"filters",filters});}}>
-        <div><h3>{result?"Điều kiện đã hiểu":"Chọn điều kiện của bạn"}</h3><p>Sửa bất kỳ điều kiện nào rồi bấm tìm lại.</p></div>
+      {show&&<form className="assistant-filters form" id="assist-filters" onSubmit={e=>{e.preventDefault();if(!needsSchedule) void search({source:"filters",filters},{focus:true});}}>
+        <div><h3 className="assistant-review-title" ref={reviewHeading} tabIndex={-1}>{result?.reviewRequired?"Kiểm tra điều kiện AI đề xuất":result?"Điều kiện đã hiểu":"Chọn điều kiện của bạn"}</h3><p>{result?.reviewRequired?"Sửa nếu cần rồi bấm tìm. Bạn chưa đặt chỗ hay tạo phiếu.":"Sửa bất kỳ điều kiện nào rồi bấm tìm lại."}</p></div>
         {!dirty&&result?.notes.map(note=><p className="assistant-note" key={note}>{note}</p>)}
         <fieldset disabled={busy}><legend>Cách muốn góp</legend><div className="assistant-mode-row">{giveModes.map(mode=><label key={mode}><input type="checkbox" checked={filters.modes.includes(mode)} onChange={e=>edit({modes:e.target.checked?[...filters.modes,mode]:filters.modes.filter(x=>x!==mode)})}/>{modeLabels[mode]}</label>)}</div></fieldset>
         <label>Khu vực<input value={filters.location} maxLength={60} list="assist-locations" placeholder="Bất kỳ khu vực nào" onChange={e=>edit({location:e.target.value})}/></label>
         <datalist id="assist-locations">{locations.map(location=><option key={location} value={location}/>)}</datalist>
         {filters.modes.includes("goods")&&<fieldset disabled={busy}><legend>Hiện vật bạn có</legend>
+          {result?.reviewRequired&&<small>Ngày và buổi chỉ lọc ca tình nguyện. Hãy xem giờ nhận hiện vật trên kết quả trước khi đi.</small>}
           {filters.items.map((item,i)=><div className="assistant-item" key={i}>
             <label>Nhóm hiện vật<select value={item.topic} onChange={e=>edit({items:filters.items.map((x,j)=>i===j?{...x,topic:e.target.value as typeof item.topic}:x)})}>{goodsTopics.map(topic=><option value={topic} key={topic} disabled={filters.items.some((other,j)=>j!==i&&other.topic===topic)}>{topicLabels[topic]}</option>)}</select></label>
             <label>Số lượng<input type="number" min={1} max={100_000} value={item.quantity??""} onChange={e=>edit({items:filters.items.map((x,j)=>i===j?{...x,quantity:e.target.value?Number(e.target.value):null}:x)})}/></label>
@@ -105,9 +110,9 @@ export function GivingAssistant({locations}: {locations:string[]}) {
         </fieldset>}
         {filters.modes.includes("cash")&&<label>Số tiền mô phỏng (₫)<input type="number" min={1000} max={1_000_000_000} value={filters.money??""} onChange={e=>edit({money:e.target.value?Number(e.target.value):null})}/></label>}
         {dirty&&needsSchedule&&<p className="assistant-note">Chọn một ngày hoặc buổi trước khi tìm ca.</p>}
-        <button className="button" disabled={busy||!filters.modes.length||needsSchedule}>Tìm theo điều kiện</button>
+        <button className="button" disabled={busy||!filters.modes.length||needsSchedule}>{result?.reviewRequired?"Xác nhận điều kiện và tìm":"Tìm theo điều kiện"}</button>
       </form>}
-      {result&&!dirty&&<div className="assistant-results">
+      {result&&!dirty&&!result.reviewRequired&&<div className="assistant-results">
         <h3 className="assistant-result-title" ref={resultHeading} tabIndex={-1}>{found?"Gợi ý cho bạn":result.needsTime?"Cần làm rõ lịch":"Chưa có gợi ý phù hợp"}</h3>
         {result.goods.length>0&&<section aria-label="Hiện vật phù hợp"><h3><Package size={18} aria-hidden="true"/> Nơi đang nhận hiện vật</h3><div className="assistant-cards">{result.goods.map(item=>{
           const params=new URLSearchParams({mon:String(item.id)});

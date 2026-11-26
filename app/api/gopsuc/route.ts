@@ -7,7 +7,9 @@ import { canManageCampaign } from "../../../lib/coordination";
 import { bookVolunteer, campaign, campaignImpact, campaigns, cancelVolunteer, confirmCash, contribute, all, get, manage, needs, receipt, recordExpense, ReceiptAccessError, RuleError, volunteerBooking, volunteerShifts } from "../../../lib/db";
 import { receiptPath } from "../../../lib/receipt-access";
 import { findMatches, topics } from "../../../lib/match";
-import { days, giveModes, goodsTopics, parseAssist, parts, resolveAssist, units, validDay } from "../../../lib/assist";
+import { parseAssist, resolveAssist } from "../../../lib/assist";
+import { assistFiltersSchema } from "../../../lib/assist-input";
+import { openRouterConfig, openRouterInterpret, potentiallyPrivate } from "../../../lib/openrouter-assist.server";
 import { hash, sessionCookie as cookie, sessionRole } from "../../../lib/session";
 import { encodeUpdateImage, readPhotoForm, UploadError } from "../../../lib/update-image";
 
@@ -24,11 +26,8 @@ const updateSchema = z.object({action:z.literal("update"),slug,title:string(100)
 const expenseSchema = z.object({action:z.literal("expense"),slug,title:string(100),amount,evidence:string(400)});
 const expensePhotoSchema = expenseSchema.extend({amount:z.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(amount),publishPhoto:z.literal("yes")});
 const assistInput=z.discriminatedUnion("source",[
-  z.object({source:z.literal("query"),query:string(220)}),
-  z.object({source:z.literal("filters"),filters:z.object({
-    modes:z.array(z.enum(giveModes)).max(3),location:z.string().trim().max(60),day:z.enum(days),date:z.string().refine(value=>!value||validDay(value)),part:z.enum(parts),role:z.string().trim().max(40),
-    money:amount.min(1000).nullable(),items:z.array(z.object({topic:z.enum(goodsTopics),quantity:z.number().int().min(1).max(100_000).nullable(),unit:z.enum(units)})).max(4).refine(items=>new Set(items.map(item=>item.topic)).size===items.length),
-  })}),
+  z.strictObject({source:z.literal("query"),query:string(220),ai:z.literal(true).optional()}),
+  z.strictObject({source:z.literal("filters"),filters:assistFiltersSchema}),
 ]);
 const schema = z.discriminatedUnion("action",[
   z.object({action:z.literal("contribute"), slug, kind:z.enum(["cash","goods"]), amount, needId:z.number().int().positive().optional(), anonymous:z.boolean(), name:z.string().trim().max(60).optional(), note:z.string().trim().max(240).optional()}),
@@ -64,7 +63,19 @@ async function rateLimit(request: NextRequest, action: string) {
     ON CONFLICT(key) DO UPDATE SET count=CASE WHEN limits.until<? THEN 1 ELSE limits.count+1 END,
     until=CASE WHEN limits.until<? THEN excluded.until ELSE limits.until END RETURNING count
   `,key,now + 60_000,now,now);
-  return Number(row?.count) <= (action === "login" ? 8 : action === "bookVolunteer" ? 10 : action === "update-photo" ? 12 : action === "contribute" ? 20 : 60);
+  return Number(row?.count) <= (action === "assist-ai" ? 4 : action === "login" ? 8 : action === "bookVolunteer" ? 10 : action === "update-photo" ? 12 : action === "contribute" ? 20 : 60);
+}
+
+async function reserveDailyAi(now:number) {
+  const dayLength=86_400_000,offset=25_200_000;
+  const day=Math.floor((now+offset)/dayLength);
+  const key=hash(`openrouter-usage-day:${day}`).toString("hex");
+  // The row lock is only held for the upsert, not for the external request.
+  const row=await get(`
+    INSERT INTO limits(key,count,until) VALUES(?,1,?)
+    ON CONFLICT(key) DO UPDATE SET count=limits.count+1 WHERE limits.count<25 RETURNING count
+  `,key,(day+1)*dayLength-offset);
+  return Boolean(row);
 }
 
 export async function POST(request: NextRequest) {
@@ -151,15 +162,32 @@ export async function POST(request: NextRequest) {
       case "cancelVolunteer": return json({booking:await cancelVolunteer(input.code,input.actionToken)});
       case "match": return json(findMatches(input.query,await needs()));
       case "assist": {
-        const active=(await campaigns()).filter(campaign=>campaign.status==="active");
         const now=Date.now();
+        let fallback="";
+        if(input.input.source==="query"&&input.input.ai) {
+          const {query}=input.input;
+          const config=openRouterConfig();
+          if(potentiallyPrivate(query)) fallback="Câu có thể chứa thông tin riêng tư nên chưa được gửi cho AI. Đang dùng bộ lọc của Góp Sức.";
+          else if(!config) fallback="AI mở rộng chưa bật. Đang dùng bộ lọc của Góp Sức.";
+          else {
+            try {
+              if(!await rateLimit(request,"assist-ai")||!await reserveDailyAi(now)) fallback="AI đã chạm giới hạn lượt thử. Đang dùng bộ lọc của Góp Sức.";
+              else {
+                const proposal=await openRouterInterpret(query,config,now,request.signal);
+                if(proposal) return json({...proposal,reviewRequired:true,notes:proposal.needsTime?["Câu này chưa rõ lịch tình nguyện. Hãy chọn ngày hoặc buổi trước khi tìm."]:[],goods:[],volunteer:[],cash:[],gaps:[]});
+              }
+            } catch { /* If quota storage is unavailable, never call the paid service. */ }
+            fallback||="AI chưa đọc được câu này. Đang dùng bộ lọc của Góp Sức.";
+          }
+        }
+        const active=(await campaigns()).filter(campaign=>campaign.status==="active");
         const interpreted=input.input.source==="query" ? parseAssist(input.input.query,active.map(campaign=>campaign.location),now) : {filters:input.input.filters,notes:[],needsTime:false};
         const {filters,needsTime}=interpreted;
         const [inventory,shifts]=await Promise.all([
           filters.modes.includes("goods")&&filters.items.length?needs():[],
           filters.modes.includes("volunteer")&&!needsTime?Promise.all(active.map(campaign=>volunteerShifts(campaign.slug))):[],
         ]);
-        return json({...interpreted,...resolveAssist(filters,active,inventory,shifts.flat(),now,needsTime)});
+        return json({...interpreted,notes:fallback?[fallback,...interpreted.notes]:interpreted.notes,...resolveAssist(filters,active,inventory,shifts.flat(),now,needsTime)});
       }
       case "login": {
         const configured = input.role==="admin" ? process.env.ADMIN_PASSWORD : process.env.ORGANIZER_PASSWORD;

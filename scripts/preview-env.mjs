@@ -10,6 +10,7 @@ export function previewEnv(base, database, origin) {
     // Empty values override inherited settings and keep Next from loading
     // hosted configuration from .env files during the rehearsal.
     DATABASE_URL: "",
+    OPENROUTER_API_KEY: "",
     VERCEL: "",
     DATABASE_FILE: database,
     SITE_URL: origin,

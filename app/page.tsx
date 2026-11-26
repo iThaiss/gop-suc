@@ -9,6 +9,7 @@ import { campaigns, needs, publicOpenShifts } from "../lib/db";
 import { categories, money, picture } from "../lib/domain";
 import { mapRegionId, regionForLocation } from "../lib/campaign-map";
 import { acceptsDiscoveryMode, discoveryHref, discoveryMode, discoveryOffers, emptyOffers } from "../lib/discovery";
+import { openRouterConfig } from "../lib/openrouter-assist.server";
 
 export const dynamic = "force-dynamic";
 
@@ -54,7 +55,7 @@ export default async function Home({searchParams}: {searchParams:Promise<{nhom?:
       <div><PackageCheck size={23}/><span><strong>{openNeeds.length}</strong><small>Nhu cầu hiện vật còn mở</small></span></div>
       <span className="impact-note">Số liệu mô phỏng</span>
     </section>
-    <GivingAssistant locations={[...new Set(active.map(c=>c.location))]}/>
+    <GivingAssistant locations={[...new Set(active.map(c=>c.location))]} aiEnabled={Boolean(openRouterConfig())}/>
     <section className="campaigns" id="chien-dich">
       <DiscoveryToolbar category={category} query={query} map={mapMode} mode={mode}/>
       {showMap ? <CampaignMap key={`${category}:${query}`} mode={mode}

@@ -47,6 +47,16 @@ Trong project Vercel, thêm `DATABASE_URL`, `SITE_URL` (địa chỉ HTTPS chín
 
 Trợ lý dùng bộ phân loại dựa trên độ tương đồng với câu mẫu kết hợp quy tắc số lượng/lịch, chạy trên máy chủ Góp Sức và không gửi câu hỏi ra ngoài. Đây là AI theo phạm vi hẹp, không phải chatbot tạo sinh, không cần khóa API. Nếu không rõ số lượng hoặc lịch, trợ lý cho sửa điều kiện thay vì cam kết đã giữ chỗ. Bộ lọc ngày và buổi áp dụng cho giờ bắt đầu ca tình nguyện; giờ nhận hiện vật vẫn hiển thị theo nội dung ban tổ chức nhập. Bản đồ án kế thừa luồng QR, số tiền nhanh, ẩn danh, công khai giao dịch và ảnh cập nhật từ ý tưởng A1K45. Mã trên repo này là bản đồ án riêng với dữ liệu demo, chức năng hiện vật, quản trị đa chiến dịch, tra cứu, chia sẻ và AI được triển khai cho đề tài mới.
 
+### Bật hỗ trợ AI mở rộng (tùy chọn)
+
+1. Tạo một key riêng ở [OpenRouter](https://openrouter.ai/settings/keys), đặt trần chi tiêu nhỏ (ví dụ 1 USD để thử). Không dùng lại key đã chia sẻ qua chat, kiểm tra hạn mức trước khi bật.
+2. Đặt `OPENROUTER_API_KEY` dưới dạng biến bí mật của môi trường Production trên Vercel và triển khai lại. Không dùng `NEXT_PUBLIC_`. `OPENROUTER_MODEL` không bắt buộc; mặc định `google/gemini-3.1-flash-lite`. Mô hình thay thế phải hỗ trợ đầu ra có cấu trúc, và yêu cầu chỉ được gửi tới endpoint đáp ứng điều kiện lưu giữ dữ liệu và giá trong mã.
+3. Mở trang chủ, nhập một câu thử không chứa thông tin cá nhân, bấm **Nhờ AI đọc câu này**, kiểm tra điều kiện và bấm **Xác nhận điều kiện và tìm**. AI chỉ bóc tách câu hỏi; không được cung cấp dữ liệu nội bộ hay quyền thao tác. Việc tìm, kiểm tra sức chứa và giữ chỗ vẫn do Góp Sức xử lý theo luồng cũ.
+
+**Tìm gợi ý** và bộ lọc thủ công vẫn chạy cục bộ trên máy chủ Góp Sức. Chỉ bước người dùng chủ động chọn AI gửi câu hỏi tới OpenRouter. Có kiểm tra các dạng thông tin riêng tư phổ biến nhưng không thể phát hiện tất cả: người dùng không nên nhập tên, số điện thoại, mã phiếu hoặc địa chỉ nhà. Hỗ trợ AI giới hạn 4 lần/phút theo IP và 25 lần/ngày theo giờ Việt Nam cho cả web. Khi hết hạn mức, lỗi hoặc phản hồi quá chậm, bộ lọc cục bộ tiếp tục hoạt động. Xóa biến khóa và triển khai lại để tắt tính năng. `preview:clean` và kiểm thử tự động không sử dụng key thật.
+
+Chạy `node scripts/benchmark-assist.mjs` để chấm bộ lọc cục bộ trên 30 câu giả lập (phủ định, nhiều ý, số lượng, ngày tương đối và món không hỗ trợ). Chỉ thêm `--openrouter` nếu chủ động muốn so với mô hình thực bằng key thử nghiệm đã được nạp an toàn vào môi trường: chế độ này gọi API tối đa 30 lần và có thể tốn credit. Các câu thử không phải dữ liệu từ người dùng.
+
 ## Kịch bản trình bày cho ba người
 
 1. **Người 1 — khách ủng hộ và chia sẻ.** Mở chiến dịch lớp học, bấm chia sẻ, tạo QR 50k dưới chế độ ẩn danh và xác nhận. Mở lại bằng mã tra cứu để thấy khoản góp đã ghi nhận. Trình bày lý do số tiền chờ không có trong tổng tiền.

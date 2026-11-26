@@ -180,4 +180,4 @@ export function resolveAssist(filters:AssistFilters, campaigns:Campaign[], needs
   if(filters.modes.includes("cash")&&!results.cash.length) gap("cash",{changes:anyArea});
   return {...results,gaps};
 }
-export type AssistResult=ReturnType<typeof resolveAssist> & {filters:AssistFilters;notes:string[];needsTime:boolean};
+export type AssistResult=ReturnType<typeof resolveAssist> & {filters:AssistFilters;notes:string[];needsTime:boolean;reviewRequired?:boolean};

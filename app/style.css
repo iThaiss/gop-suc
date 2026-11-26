@@ -164,6 +164,9 @@ progress::-webkit-progress-value{background:var(--forest)}
 .assistant-icon{display:inline-flex;align-items:center;gap:8px;color:var(--yellow);font-size:.86rem;font-weight:800}
 .giving-assistant-main{min-width:0;padding:clamp(14px,3vw,27px);display:grid;gap:12px}
 .giving-assistant-main textarea{min-height:84px}
+#assist-ai-notice{color:var(--muted);line-height:1.5}
+.assistant-review-title{scroll-margin-top:90px}
+.assistant-review-title:focus{outline:2px solid var(--forest);outline-offset:4px;border-radius:3px}
 .assistant-announcement{font-size:.88rem;color:var(--muted)}
 .assistant-announcement:empty{display:none}
 .assistant-tags{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}

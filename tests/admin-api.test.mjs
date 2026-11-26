@@ -35,6 +35,7 @@ test("lưu quản trị, tra cứu và quyền thao tác riêng qua HTTP", { tim
     SITE_URL: "https://example.invalid",
     ADMIN_PASSWORD: "external-admin-test-only",
     ORGANIZER_PASSWORD: "external-organizer-test-only",
+    OPENROUTER_API_KEY: "external-router-test-only",
   };
   const child = spawn(process.execPath, [require.resolve("next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(port)], {
     env: previewEnv(foreignEnv, database, origin),
@@ -282,6 +283,10 @@ test("lưu quản trị, tra cứu và quyền thao tác riêng qua HTTP", { tim
   const assist=await post({action:"assist",input:{source:"query",query:"Mình có 15 bộ dụng cụ học tập ở Quảng Nam, muốn phụ đóng gói hoặc góp 200k"}});
   assert.equal(assist.status,200);
   const live=await assist.json();
+  const unconfigured=await (await post({action:"assist",input:{source:"query",query:"Mình có 15 bộ dụng cụ học tập ở Quảng Nam, muốn phụ đóng gói hoặc góp 200k",ai:true}})).json();
+  assert.match(unconfigured.notes[0],/chưa bật/);
+  assert.equal(unconfigured.reviewRequired,undefined);
+  assert.deepEqual(unconfigured.filters,live.filters);
   assert.deepEqual(live.filters.modes,["goods","volunteer","cash"]);
   assert.equal(live.goods[0].suggested,15);
   assert.equal(live.volunteer[0].available,7);
