@@ -51,6 +51,12 @@ test("AI opt-in, review, fallback, and shared daily budget over the built app",{
   assert.equal(local.reviewRequired,undefined);
   assert.equal(local.notes.some(note=>note.includes("AI")),false);
   const optedIn={source:"query",query:fixtureQuery,ai:true};
+  const excessive=await assist({source:"query",query:"Tôi có 20 tỉ",ai:true});
+  assert.equal(excessive.reviewRequired,undefined);
+  assert.deepEqual(excessive.filters.modes,["cash"]);
+  assert.equal(excessive.filters.money,null);
+  assert.match(excessive.notes[0],/vượt mức tối đa/);
+  assert.ok(excessive.cash.length&&excessive.cash.every(item=>item.amount===null));
   const review=await assist(optedIn);
   assert.equal(review.reviewRequired,true);
   assert.equal(review.filters.items[0].quantity,5);

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowUpRight, CalendarDays, Heart, Package, SlidersHorizontal, Sparkles } from "lucide-react";
 import { api } from "./client";
 import { alternativeFilters, days, emptyAssistFilters, giveModes, goodsTopics, parts, units, type AssistFilters, type AssistResult } from "../lib/assist";
-import { money, vietnamTime } from "../lib/domain";
+import { MAX_DEMO_CASH, MIN_DEMO_CASH, money, vietnamTime } from "../lib/domain";
 
 const modeLabels={goods:"Hiện vật",volunteer:"Tình nguyện",cash:"Tiền mô phỏng"};
 const topicLabels={learning:"Đồ dùng học tập",cleaning:"Vật tư vệ sinh",food:"Thực phẩm",blankets:"Chăn ấm"};
@@ -72,7 +72,7 @@ export function GivingAssistant({locations,aiEnabled}: {locations:string[];aiEna
         <div className="ai-examples" aria-label="Câu ví dụ">{examples.map(example=><button key={example.label} type="button" disabled={busy} onClick={()=>void search({source:"query",query:example.query})}>{example.label}</button>)}</div>
       </form>
       <div className="assistant-announcement" role="status" aria-live="polite">
-        {busy?"Đang xử lý yêu cầu…":result?.reviewRequired?"Kiểm tra điều kiện trước khi tìm.":result&&!dirty?found?`Tìm thấy ${found} gợi ý.`:"Chưa có kết quả phù hợp với điều kiện.":null}
+        {busy?"Đang xử lý yêu cầu…":result?.reviewRequired?"Kiểm tra điều kiện trước khi tìm.":result&&!dirty&&found?`Tìm thấy ${found} gợi ý.`:null}
       </div>
       {error&&<p className="error" role="alert">{error} Bạn vẫn có thể <a href="#chien-dich">xem danh sách chiến dịch</a>.</p>}
       {result&&!dirty&&originalSearch&&<div className="assistant-original">
@@ -108,12 +108,12 @@ export function GivingAssistant({locations,aiEnabled}: {locations:string[];aiEna
           <label>Hoặc một ngày cụ thể<input type="date" value={filters.date} onChange={e=>edit({date:e.target.value,day:"any"})}/></label>
           <label>Công việc<input value={filters.role} maxLength={40} placeholder="Ví dụ: đóng gói" onChange={e=>edit({role:e.target.value})}/></label>
         </fieldset>}
-        {filters.modes.includes("cash")&&<label>Số tiền mô phỏng (₫)<input type="number" min={1000} max={1_000_000_000} value={filters.money??""} onChange={e=>edit({money:e.target.value?Number(e.target.value):null})}/></label>}
+        {filters.modes.includes("cash")&&<label>Số tiền mô phỏng (₫)<input type="number" min={MIN_DEMO_CASH} max={MAX_DEMO_CASH} value={filters.money??""} onChange={e=>edit({money:e.target.value?Number(e.target.value):null})}/></label>}
         {dirty&&needsSchedule&&<p className="assistant-note">Chọn một ngày hoặc buổi trước khi tìm ca.</p>}
         <button className="button" disabled={busy||!filters.modes.length||needsSchedule}>{result?.reviewRequired?"Xác nhận điều kiện và tìm":"Tìm theo điều kiện"}</button>
       </form>}
       {result&&!dirty&&!result.reviewRequired&&<div className="assistant-results">
-        <h3 className="assistant-result-title" ref={resultHeading} tabIndex={-1}>{found?"Gợi ý cho bạn":result.needsTime?"Cần làm rõ lịch":"Chưa có gợi ý phù hợp"}</h3>
+        <h3 className="assistant-result-title" ref={resultHeading} tabIndex={-1}>{found?"Gợi ý cho bạn":result.needsTime?"Cần làm rõ lịch":result.filters.modes.length?"Chưa có gợi ý phù hợp":"Bạn muốn góp theo cách nào?"}</h3>
         {result.goods.length>0&&<section aria-label="Hiện vật phù hợp"><h3><Package size={18} aria-hidden="true"/> Nơi đang nhận hiện vật</h3><div className="assistant-cards">{result.goods.map(item=>{
           const params=new URLSearchParams({mon:String(item.id)});
           if(item.suggested!==null) params.set("soLuong",String(item.suggested));

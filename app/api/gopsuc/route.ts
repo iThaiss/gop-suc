@@ -2,12 +2,12 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import QRCode from "qrcode";
 import { z } from "zod";
-import { categories, covers, type HandoffReceipt } from "../../../lib/domain";
+import { categories, covers, MAX_DEMO_CASH, MIN_DEMO_CASH, type HandoffReceipt } from "../../../lib/domain";
 import { canManageCampaign } from "../../../lib/coordination";
-import { bookVolunteer, campaign, campaignImpact, campaigns, cancelVolunteer, confirmCash, contribute, all, get, manage, needs, receipt, recordExpense, ReceiptAccessError, RuleError, volunteerBooking, volunteerShifts } from "../../../lib/db";
+import { bookVolunteer, campaign, campaignImpact, campaigns, cancelVolunteer, checkInVolunteer, confirmCash, contribute, all, get, manage, needs, receipt, recordDelivery, recordExpense, ReceiptAccessError, RuleError, volunteerBooking, volunteerShifts } from "../../../lib/db";
 import { receiptPath } from "../../../lib/receipt-access";
 import { findMatches, topics } from "../../../lib/match";
-import { parseAssist, resolveAssist } from "../../../lib/assist";
+import { demoCashAmountIssue, parseAssist, resolveAssist } from "../../../lib/assist";
 import { assistFiltersSchema } from "../../../lib/assist-input";
 import { openRouterConfig, openRouterInterpret, potentiallyPrivate } from "../../../lib/openrouter-assist.server";
 import { hash, sessionCookie as cookie, sessionRole } from "../../../lib/session";
@@ -19,7 +19,8 @@ const string = (max: number) => z.string().trim().min(1).max(max);
 const slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(70);
 const code = z.string().regex(/^[a-f0-9]{32}$/);
 const actionToken = z.string().regex(/^[a-f0-9]{64}$/).optional();
-const amount = z.number().int().min(1).max(1_000_000_000);
+const amount = z.number().int().min(1).max(MAX_DEMO_CASH);
+const rowId=z.number().int().positive().max(2_147_483_647);
 const manageCommon = {slug};
 const campaignFields = {title:string(100),description:string(900),category:z.enum(categories),location:string(60),cover:z.enum(covers),goal:amount};
 const updateSchema = z.object({action:z.literal("update"),slug,title:string(100),body:string(900),image:z.enum(["",...covers])});
@@ -30,7 +31,7 @@ const assistInput=z.discriminatedUnion("source",[
   z.strictObject({source:z.literal("filters"),filters:assistFiltersSchema}),
 ]);
 const schema = z.discriminatedUnion("action",[
-  z.object({action:z.literal("contribute"), slug, kind:z.enum(["cash","goods"]), amount, needId:z.number().int().positive().optional(), anonymous:z.boolean(), name:z.string().trim().max(60).optional(), note:z.string().trim().max(240).optional()}),
+  z.object({action:z.literal("contribute"), slug, kind:z.enum(["cash","goods"]), amount, needId:rowId.optional(), pointRevision:z.number().int().min(0).max(2_147_483_647).optional(), anonymous:z.boolean(), name:z.string().trim().max(60).optional(), note:z.string().trim().max(240).optional()}),
   z.object({action:z.literal("confirm"),code,actionToken}),
   z.object({action:z.literal("lookup"),code,withImpact:z.boolean().optional()}),
   z.object({action:z.literal("bookVolunteer"),slug,shiftId:z.number().int().positive()}),
@@ -45,6 +46,9 @@ const schema = z.discriminatedUnion("action",[
   z.object({action:z.literal("close"),...manageCommon}),
   z.object({action:z.literal("addShift"),slug,title:string(100),location:string(120),startLocal:z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/),capacity:z.number().int().min(1).max(1000)}),
   z.object({action:z.literal("need"),...manageCommon,name:string(100),unit:string(30),target:z.number().int().min(1).max(100_000),handoff:string(180),topic:z.enum(topics.map(t=>t.id).filter(id=>id!=="money"))}),
+  z.object({action:z.literal("savePoint"),slug,needId:rowId,pointName:string(100),address:string(180),hours:string(120),publishPoint:z.literal("yes"),mapEnabled:z.literal("yes").optional()}),
+  z.object({action:z.literal("recordDelivery"),slug,needId:rowId,quantity:z.number().int().min(1).max(100_000),title:string(100),day:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),updateId:z.union([rowId,z.literal(0)]).optional()}),
+  z.object({action:z.literal("checkInVolunteer"),slug,code}),
   updateSchema,
   expenseSchema,
   z.object({action:z.literal("hideExpensePhoto"),slug,expenseId:z.number().int().positive().max(2_147_483_647)}),
@@ -132,7 +136,7 @@ export async function POST(request: NextRequest) {
   try {
     switch (input.action) {
       case "contribute": {
-        if (input.kind==="cash" && input.amount < 1000) return json({error:"Số tiền tối thiểu là 1.000 ₫."},400);
+        if (input.kind==="cash" && input.amount < MIN_DEMO_CASH) return json({error:"Số tiền tối thiểu là 1.000 ₫."},400);
         if (!input.anonymous && input.kind==="cash" && !input.name) return json({error:"Nhập tên hiển thị hoặc chọn ẩn danh."},400);
         const {gift,actionToken} = await contribute({...input,name:input.anonymous || input.kind==="goods" ? undefined : input.name},requestKey);
         const qr = actionToken ? await QRCode.toDataURL(new URL(receiptPath(gift.code,actionToken),expectedOrigin).href,{width:320,margin:4}) : null;
@@ -154,8 +158,8 @@ export async function POST(request: NextRequest) {
         if(!selected||!canManageCampaign(role,selected)) return missing();
         const gift=await receipt(input.code);
         if(!gift||gift.kind!=="goods"||gift.slug!==selected.slug) return missing();
-        const {code:receiptCode,slug:campaignSlug,amount,status,actual,needName,unit,handoff}=gift;
-        const result:HandoffReceipt={code:receiptCode,slug:campaignSlug,amount,status,actual,needName,unit,handoff};
+        const {code:receiptCode,slug:campaignSlug,amount,status,actual,needName,unit,handoff,handoff_revision,point_name,point_address,point_hours,point_map,point_revision}=gift;
+        const result:HandoffReceipt={code:receiptCode,slug:campaignSlug,amount,status,actual,needName,unit,handoff,handoff_revision,point_name,point_address,point_hours,point_map,point_revision};
         return json({handoff:result});
       }
       case "bookVolunteer": return json(await bookVolunteer(input.slug,input.shiftId,requestKey),201);
@@ -164,7 +168,7 @@ export async function POST(request: NextRequest) {
       case "assist": {
         const now=Date.now();
         let fallback="";
-        if(input.input.source==="query"&&input.input.ai) {
+        if(input.input.source==="query"&&input.input.ai&&!demoCashAmountIssue(input.input.query)) {
           const {query}=input.input;
           const config=openRouterConfig();
           if(potentiallyPrivate(query)) fallback="Câu có thể chứa thông tin riêng tư nên chưa được gửi cho AI. Đang dùng bộ lọc của Góp Sức.";
@@ -212,6 +216,17 @@ export async function POST(request: NextRequest) {
         if(!role) return json({error:"Phiên đăng nhập đã hết hạn."},401);
         await recordExpense(role,input.slug,input,undefined,requestKey);
         return json({ok:true});
+      }
+      case "recordDelivery": {
+        const role=await sessionRole(token);
+        if(!role) return json({error:"Phiên đăng nhập đã hết hạn."},401);
+        await recordDelivery(role,input.slug,input,requestKey);
+        return json({ok:true});
+      }
+      case "checkInVolunteer": {
+        const role=await sessionRole(token);
+        if(!role) return json({error:"Phiên đăng nhập đã hết hạn."},401);
+        return json(await checkInVolunteer(role,input.slug,input.code));
       }
       default: {
         const role=await sessionRole(token);

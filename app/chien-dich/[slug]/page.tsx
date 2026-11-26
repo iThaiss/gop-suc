@@ -5,31 +5,41 @@ import { notFound } from "next/navigation";
 import { MapPin, Package } from "lucide-react";
 import { Give, GiveActions, GiveNeedButton, Share } from "../../../components/client";
 import { VolunteerShifts } from "../../../components/volunteer";
+import { HandoffPoint } from "../../../components/handoff-point";
 import { campaign, expenses, needs, publicGifts, updates, volunteerShifts } from "../../../lib/db";
-import { expensePhotoPath, money, picture, updateDate, updatePicture } from "../../../lib/domain";
+import { expensePhotoPath, MAX_DEMO_CASH, money, needSharePath, picture, publicRowId, shiftSharePath, updateDate, updatePicture } from "../../../lib/domain";
 import { regionForLocation } from "../../../lib/campaign-map";
 
 export const dynamic = "force-dynamic";
-type Props={params:Promise<{slug:string}>;searchParams:Promise<{mon?:string;soLuong?:string;gop?:string;soTien?:string;ca?:string}>};
-export async function generateMetadata({params}:Props):Promise<Metadata> {
+type Props={params:Promise<{slug:string}>;searchParams:Promise<{mon?:string;soLuong?:string;gop?:string;soTien?:string;ca?:string;nhuCau?:string;xemCa?:string}>};
+export async function generateMetadata({params,searchParams}:Props):Promise<Metadata> {
   const c=await campaign((await params).slug);
   if (!c || c.status==="draft") return {};
   const url=`/chien-dich/${c.slug}`;
-  return {title:c.title,description:c.description,alternates:{canonical:url},openGraph:{title:c.title,description:c.description,url,images:[{url:picture(c.cover),alt:c.title}]}};
+  const shared=await searchParams;
+  const needId=publicRowId(shared.nhuCau),shiftId=publicRowId(shared.xemCa);
+  const item=needId?(await needs(c.slug)).find(need=>need.id===needId):undefined;
+  const shift=shiftId?(await volunteerShifts(c.slug)).find(candidate=>candidate.id===shiftId):undefined;
+  const title=item?`${item.name} · ${c.title}`:shift?`${shift.title} · ${c.title}`:c.title;
+  const description=item?"Xem số lượng hiện vật đang còn nhận và hướng dẫn bàn giao mới nhất trên Góp Sức.":shift?"Xem lịch và số chỗ còn trống của ca tình nguyện trên Góp Sức.":c.description;
+  const shareUrl=item?needSharePath(c.slug,item.id):shift?shiftSharePath(c.slug,shift.id):url;
+  return {title,description,alternates:{canonical:url},openGraph:{title,description,url:shareUrl.split("#")[0],images:[{url:picture(c.cover),alt:c.title}]}};
 }
 export default async function CampaignPage({params,searchParams}:Props) {
   const c=await campaign((await params).slug);
   if (!c || c.status==="draft") notFound();
-  const {mon,soLuong,gop,soTien,ca}=await searchParams;
-  const initialCash=gop==="tien" ? typeof soTien==="string" && /^[1-9]\d{3,9}$/.test(soTien) && Number(soTien)<=1_000_000_000 ? Number(soTien) : null : undefined;
-  const initialShift=typeof ca==="string"&&/^[1-9]\d{0,9}$/.test(ca)?Number(ca):undefined;
+  const {mon,soLuong,gop,soTien,ca,nhuCau,xemCa}=await searchParams;
+  const initialCash=gop==="tien" ? typeof soTien==="string" && /^[1-9]\d{3,9}$/.test(soTien) && Number(soTien)<=MAX_DEMO_CASH ? Number(soTien) : null : undefined;
+  const initialShift=publicRowId(ca),sharedShift=publicRowId(xemCa),sharedNeed=publicRowId(nhuCau),initialNeed=publicRowId(mon);
   const [items,posts,bills,gifts,allShifts]=await Promise.all([needs(c.slug),updates(c.slug),expenses(c.slug),publicGifts(c.slug),volunteerShifts(c.slug)]);
-  const shifts=allShifts.filter(shift=>Date.parse(shift.startsAt)>Date.now());
+  const now=Date.now();
+  const shifts=allShifts.filter(shift=>Date.parse(shift.startsAt)>now||shift.id===sharedShift)
+    .map(({id,slug,title,location,startsAt,capacity,reserved})=>({id,slug,title,location,startsAt,capacity,reserved}));
   const percent=Math.min(100,Math.floor(c.received/c.goal*100));
   const region=regionForLocation(c.location);
   return <Give campaign={{slug:c.slug,title:c.title,status:c.status}} needs={items.map(item=>({...item}))}
     initialCash={initialCash}
-    initialNeed={typeof mon==="string" && /^[1-9]\d{0,14}$/.test(mon) ? Number(mon) : undefined}
+    initialNeed={initialNeed}
     initialAmount={typeof soLuong==="string" && /^[1-9]\d{0,5}$/.test(soLuong) ? Number(soLuong) : undefined}>
     <div className="shell detail"><Link href="/#chien-dich" className="back">Tất cả chiến dịch</Link>
     <div className="detail-hero">
@@ -43,19 +53,21 @@ export default async function CampaignPage({params,searchParams}:Props) {
         <GiveActions/>
       </section>
     </div>
-    <nav className="detail-jumps" aria-label="Các mục của chiến dịch"><a href="#hien-vat">Hiện vật</a>{shifts.length>0&&<a href="#tinh-nguyen">Tình nguyện</a>}<a href="#nhat-ky">Nhật ký</a><a href="#thu-chi">Thu chi</a></nav>
+    <nav className="detail-jumps" aria-label="Các mục của chiến dịch"><a href="#hien-vat">Hiện vật</a>{shifts.length>0&&<a href="#tinh-nguyen">Tình nguyện</a>}<a href="#nhat-ky">Nhật ký</a><a href="#thu-chi">Thu chi</a><Link href={`/chien-dich/${c.slug}/ket-qua`}>Kết quả chiến dịch</Link></nav>
     <div className="detail-body">
       <div>
-        <section className="panel" id="hien-vat"><h2>Hiện vật đang cần</h2>{items.map(n=>{
+        <section className="panel" id="hien-vat"><h2>Nhu cầu hiện vật</h2>
+          {(sharedNeed??initialNeed)!==undefined&&!items.some(item=>item.id===(sharedNeed??initialNeed))&&<p className="assistant-note">Không tìm thấy nhu cầu trong liên kết đã chia sẻ.</p>}{items.map(n=>{
           const remaining=Math.max(0,n.target-n.received-n.pledged);
-          return <article key={n.id} className="need">
+          return <article key={n.id} id={`mon-${n.id}`} className="need">
             <div><Package size={20}/><h3>{n.name}</h3></div>
             <div className="need-progress" aria-hidden="true"><span style={{width:`${n.received/n.target*100}%`}}/><span style={{width:`${n.pledged/n.target*100}%`}}/></div>
-            <ul className="need-progress-labels"><li><strong>{n.received}/{n.target} {n.unit}</strong> đã nhận</li><li><strong>{n.pledged} {n.unit}</strong> đã hẹn</li><li><strong>{remaining} {n.unit}</strong> còn nhận hẹn</li></ul>
-            <div className="need-details"><small>{n.handoff}</small><GiveNeedButton id={n.id} name={n.name}/></div>
+            <ul className="need-progress-labels"><li><strong>{n.received}/{n.target} {n.unit}</strong> đã nhận</li><li><strong>{n.pledged} {n.unit}</strong> đã hẹn</li><li><strong>{c.status==="active"?`${remaining} ${n.unit}`:""}</strong> {c.status==="active"?"còn nhận hẹn":"Đã ngừng nhận hẹn"}</li></ul>
+            {c.status==="active"&&<HandoffPoint point={n} fallback={n.handoff}/>}
+            {c.status==="active"&&remaining>0?<div className="row need-public-actions"><GiveNeedButton id={n.id} name={n.name}/><Share path={needSharePath(c.slug,n.id)} title={`${n.name} · ${c.title}`} label="Chia sẻ nhu cầu"/></div>:<p className="need-unavailable">{c.status==="active"?"Đã đủ số lượng đăng ký cho nhu cầu này.":"Nhu cầu này không còn nhận hẹn."}</p>}
           </article>;
         })}{!items.length && <p>Chiến dịch chưa công bố nhu cầu hiện vật.</p>}</section>
-        {(shifts.length>0||initialShift!==undefined) && <VolunteerShifts items={shifts.map(shift=>({...shift}))} open={c.status==="active"} initialShift={initialShift}/>}
+        {(shifts.length>0||initialShift!==undefined||sharedShift!==undefined) && <VolunteerShifts items={shifts} open={c.status==="active"} initialShift={initialShift} sharedShift={sharedShift} now={now}/>}
         <section className="panel" id="nhat-ky"><h2>Nhật ký và ảnh bàn giao</h2>{posts.length>0 ? <ol className="post-timeline">{posts.map(post=>{
           const photo=updatePicture(post);
           const path=`/chien-dich/${c.slug}/cap-nhat/${post.id}`;

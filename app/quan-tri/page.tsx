@@ -2,12 +2,14 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { ClipboardCheck, HandHeart, Package, Plus, Wallet } from "lucide-react";
 import { ActionForm } from "../../components/admin";
+import { AttendanceDesk } from "../../components/attendance-desk";
 import { CoordinationBoard } from "../../components/coordination-board";
 import { HandoffActions, HandoffFinder } from "../../components/handoff-finder";
+import { HandoffPoint } from "../../components/handoff-point";
 import { JournalDraftFields } from "../../components/journal-draft";
 import { Share } from "../../components/client";
 import { campaigns, expenses, GOODS_PAGE_SIZE, needs, pendingCounts, pendingGoods, updates, volunteerShifts } from "../../lib/db";
-import { categories, covers, expensePhotoPath, money, vietnamTime, type Campaign } from "../../lib/domain";
+import { categories, covers, expensePhotoPath, money, shiftSharePath, vietnamTime, vnToday, type Campaign } from "../../lib/domain";
 import { topics } from "../../lib/match";
 import { sessionCookie, sessionRole } from "../../lib/session";
 import { canManageCampaign, coordinationTasks, journalDraft } from "../../lib/coordination";
@@ -62,8 +64,8 @@ export default async function Admin({searchParams}: {searchParams:Promise<{chien
   const page=Math.min(pages,Math.max(1,Math.floor(Number(params.trang)||1)));
   const [queue,items,posts,bills,shifts,boardShifts]=await Promise.all([
     selected&&tab==="handoff" ? pendingGoods(selected.slug,(page-1)*GOODS_PAGE_SIZE) : [],
-    selected&&(tab==="overview"||tab==="journal") ? needs(selected.slug) : [],
-    selected&&tab==="journal" ? updates(selected.slug) : [],
+    selected&&(tab==="overview"||tab==="journal"||tab==="handoff") ? needs(selected.slug) : [],
+    selected&&(tab==="journal"||tab==="handoff") ? updates(selected.slug) : [],
     selected&&tab==="journal" ? expenses(selected.slug) : [],
     selected&&tab==="volunteer" ? volunteerShifts(selected.slug) : [],
     showBoard ? Promise.all(rows.filter(row=>row.status==="active").map(row=>volunteerShifts(row.slug))) : [],
@@ -114,19 +116,50 @@ export default async function Admin({searchParams}: {searchParams:Promise<{chien
           <h3 id="ban-giao">Bàn giao hiện vật</h3>
           <HandoffFinder slug={selected.slug}/>
           <h4>Hiện vật chờ bàn giao</h4>{queue.map(g=><details className="admin-disclosure" key={g.code}>
-            <summary>{g.needName} · hẹn {g.amount} {g.unit}</summary><p>{g.handoff}</p><small>Mã <code>{g.code}</code></small>
+            <summary>{g.needName} · hẹn {g.amount} {g.unit}</summary><HandoffPoint point={g} fallback={g.handoff} compact/><small>Mã <code>{g.code}</code></small>
             <HandoffActions gift={{...g}}/>
           </details>)}{!queue.length&&<p>Chưa có lịch hẹn bàn giao.</p>}
           {pages>1&&<nav className="filters admin-pages" aria-label="Các trang phiếu bàn giao">
             {page>1&&<Link href={adminPath(selected.slug,tab,page-1)}>Trang trước</Link>} <span>Trang {page}/{pages}</span> {page<pages&&<Link href={adminPath(selected.slug,tab,page+1)}>Trang sau</Link>}
           </nav>}
+          <section className="operation-block" aria-label="Điểm tiếp nhận công khai">
+            <h4>Điểm tiếp nhận công khai</h4><p>Mỗi hiện vật có thể có điểm nhận riêng. Khi đổi địa chỉ hoặc giờ, người đã đặt hẹn sẽ thấy cảnh báo trên phiếu.</p>
+            {selected.status!=="closed"&&items.map(item=><details className="admin-disclosure" key={item.id}>
+              <summary>{item.name} · {item.point_name??"Chưa cấu hình điểm nhận"}</summary>
+              <ActionForm action="savePoint" slug={selected.slug} label="Lưu hướng dẫn công khai" numeric={["needId"]}>
+                <input type="hidden" name="needId" value={item.id}/>
+                <label>Tên điểm nhận<input name="pointName" required maxLength={100} defaultValue={item.point_name??""}/></label>
+                <label>Địa chỉ công khai<input name="address" required maxLength={180} defaultValue={item.point_address??""}/></label>
+                <label>Ngày và giờ nhận (giờ Việt Nam)<input name="hours" required maxLength={120} defaultValue={item.point_hours??""}/></label>
+                <label className="check"><input type="checkbox" name="mapEnabled" value="yes" defaultChecked={item.point_map===1}/> Bật chỉ đường khi đây là địa điểm thật đã kiểm tra</label>
+                <label className="check"><input type="checkbox" name="publishPoint" value="yes" required/> Tôi xác nhận thông tin được phép công khai, không phải địa chỉ riêng</label>
+              </ActionForm>
+            </details>)}
+            {(!items.length||selected.status==="closed")&&<p>{selected.status==="closed"?"Chiến dịch đã đóng, không thể thay đổi điểm nhận.":"Hãy thêm nhu cầu hiện vật trước."}</p>}
+          </section>
+          {selected.status!=="draft"&&<section className="operation-block" aria-label="Ghi bàn giao tới nơi thụ hưởng">
+            <h4>Ghi bàn giao tới nơi thụ hưởng</h4><p>Ghi đợt đã bàn giao thực tế, không phải lúc ban tổ chức vừa nhận đồ. Số này xuất hiện trên trang kết quả.</p>
+            {items.some(item=>item.received>(item.delivered??0))?items.filter(item=>item.received>(item.delivered??0)).map(item=><details className="admin-disclosure" key={item.id}>
+              <summary>{item.name} · còn {item.received-(item.delivered??0)} {item.unit} để ghi bàn giao</summary>
+              <ActionForm action="recordDelivery" slug={selected.slug} label="Công bố mốc bàn giao" numeric={["needId","quantity","updateId"]}>
+                <input type="hidden" name="needId" value={item.id}/>
+                <label>Tên đợt bàn giao<input name="title" required maxLength={100} placeholder="Ví dụ: Bàn giao đợt 1 cho lớp học"/></label>
+                <div className="admin-fields"><label>Số bàn giao ({item.unit})<input type="number" name="quantity" min={1} max={item.received-(item.delivered??0)} required/></label>
+                  <label>Ngày bàn giao<input type="date" name="day" max={vnToday()} required/></label></div>
+                <label>Bài cập nhật minh chứng (tùy chọn)<select name="updateId"><option value="0">Không đính kèm</option>{posts.map(post=><option value={post.id} key={post.id}>{post.title}</option>)}</select></label>
+                <small>Tiêu đề được công khai. Không ghi tên hoặc thông tin liên lạc của người thụ hưởng.</small>
+              </ActionForm>
+            </details>):<p>Không có hiện vật đã nhận chờ ghi bàn giao.</p>}
+            <Link href={`/chien-dich/${selected.slug}/ket-qua`}>Xem trang kết quả công khai</Link>
+          </section>}
         </>}
         {tab==="volunteer" && <>
           <h3>Ca tình nguyện</h3>
+          {selected.status!=="draft"&&<AttendanceDesk slug={selected.slug}/>}
           {shifts.length ? <ul className="admin-need-list">{shifts.map(shift=><li key={shift.id} id={`ca-${shift.id}`}>
             <div><b>{shift.title}</b><p>{vietnamTime(shift.startsAt)} · {shift.location}</p></div>
-            <div className="admin-shift-actions"><span>{shift.reserved}/{shift.capacity} đã giữ chỗ</span>
-              {selected.status==="active"&&Date.parse(shift.startsAt)>Date.now()&&shift.reserved<shift.capacity&&<Share path={`/chien-dich/${selected.slug}?ca=${shift.id}#tinh-nguyen`} title={shift.title}/>}
+            <div className="admin-shift-actions"><span>{shift.reserved}/{shift.capacity} đã giữ chỗ · {shift.attended??0} đã đến</span>
+              {selected.status==="active"&&Date.parse(shift.startsAt)>Date.now()&&shift.reserved<shift.capacity&&<Share path={shiftSharePath(selected.slug,shift.id)} title={shift.title} label="Chia sẻ ca"/>}
             </div>
           </li>)}</ul> : <p>Chưa có ca tình nguyện.</p>}
           {selected.status!=="closed" && <details className="admin-disclosure"><summary><Plus size={18}/> Tạo ca</summary>

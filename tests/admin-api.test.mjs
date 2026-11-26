@@ -64,10 +64,10 @@ test("lưu quản trị, tra cứu và quyền thao tác riêng qua HTTP", { tim
   assert.ok(ready, `Không khởi động được bản build để kiểm thử. Chạy npm run build trước.\n${log}`);
 
   const newKey=()=>randomBytes(32).toString("hex");
-  async function post(data, cookie, key) {
+  async function post(data, cookie, key, ip) {
     return fetch(origin + "/api/gopsuc", {
       method: "POST",
-      headers: { origin, "content-type": "application/json", ...(cookie ? { cookie } : {}), ...(key ? {"Idempotency-Key":key}:{}) },
+      headers: { origin, "content-type": "application/json", ...(cookie ? { cookie } : {}), ...(key ? {"Idempotency-Key":key}:{}), ...(ip?{"x-forwarded-for":ip}:{}) },
       body: JSON.stringify(data),
       signal: AbortSignal.timeout(5000),
     });
@@ -149,7 +149,8 @@ test("lưu quản trị, tra cứu và quyền thao tác riêng qua HTTP", { tim
   assert.equal(handoffResponse.status,200);
   assert.equal(handoffResponse.headers.get("cache-control"),"no-store");
   const {handoff}=await handoffResponse.json();
-  assert.deepEqual(handoff,{code:pledge.code,slug,amount:8,status:"pending",actual:null,needName:"Dụng cụ kiểm thử",unit:"bộ",handoff:"Điểm nhận thử"});
+  assert.deepEqual(handoff,{code:pledge.code,slug,amount:8,status:"pending",actual:null,needName:"Dụng cụ kiểm thử",unit:"bộ",handoff:"Điểm nhận thử",
+    handoff_revision:0,point_name:null,point_address:null,point_hours:null,point_map:null,point_revision:null});
   assert.equal((await post({action:"publish",slug:adminOnly.slug},admin)).status,200);
   assert.equal((await post({action:"need",slug:adminOnly.slug,name:"Chăn trong ca kiểm thử",unit:"chiếc",target:10,handoff:"Điểm nhận thử",topic:"blankets"},admin)).status,200);
   const adminGoods=(await (await post({action:"match",query:"Mình có 2 chiếc chăn bông"})).json()).goods.find(item=>item.slug===adminOnly.slug);
@@ -340,4 +341,79 @@ test("lưu quản trị, tra cứu và quyền thao tác riêng qua HTTP", { tim
   assert.equal((await post({ action: "contribute", slug, amount: 50_000, kind: "cash", anonymous: true })).status, 409);
   const closedLookup = await (await post({action:"lookup",code:pledge.code,withImpact:true})).json();
   assert.equal(closedLookup.impact.status, "closed");
+
+  await t.test("điểm nhận đổi, đợt bàn giao, điểm danh và liên kết công khai",async()=>{
+    const ops="van-hanh-kiem-thu",base=`${origin}/chien-dich/${ops}`;
+    assert.equal((await post({...draft,slug:ops,title:"Điểm nhận và bàn giao"},organizer)).status,200);
+    assert.equal((await fetch(`${base}/ket-qua`)).status,404);
+    assert.equal((await post({action:"publish",slug:ops},admin)).status,200);
+    assert.equal((await post({action:"need",slug:ops,name:"Bộ vệ sinh kiểm thử",unit:"bộ",target:12,handoff:"Điểm cũ",topic:"cleaning"},organizer)).status,200);
+    const matches=await (await post({action:"match",query:"bộ vệ sinh lớp học"})).json();
+    const needId=matches.goods.find(item=>item.slug===ops).id;
+    const point={action:"savePoint",slug:ops,needId,pointName:"Điểm A kiểm thử",address:"Địa chỉ công khai thử nghiệm",hours:"Thứ Hai 08:00–09:00",publishPoint:"yes",mapEnabled:"yes"};
+    assert.equal((await post(point)).status,401);
+    assert.equal((await post({...point,publishPoint:undefined},organizer)).status,400);
+    assert.equal((await post({...point,slug:adminOnly.slug},organizer)).status,409);
+    assert.equal((await post(point,organizer)).status,200);
+    const shareUrl=`${base}?nhuCau=${needId}`;
+    let html=await (await fetch(shareUrl)).text();
+    assert.match(html,/Điểm A kiểm thử/);assert.match(html,/Mở Google Maps/);
+    assert.match(html,new RegExp(`id="mon-${needId}"`));assert.match(html,/Chia sẻ nhu cầu/);
+    assert.match(html,/property="og:title" content="Bộ vệ sinh kiểm thử/);
+    const pledge={action:"contribute",slug:ops,kind:"goods",amount:7,needId,pointRevision:1,anonymous:true};
+    const firstPoint=await post(pledge);assert.equal(firstPoint.status,201);
+    const {gift}=await firstPoint.json();
+    assert.equal(gift.handoff_revision,1);assert.equal(gift.point_revision,1);
+    assert.equal((await post(point,organizer)).status,200);
+    assert.equal((await post({...point,pointName:"Điểm B kiểm thử",hours:"Thứ Ba 14:00–15:00",mapEnabled:undefined},organizer)).status,200);
+    const later=(await (await post({action:"lookup",code:gift.code})).json()).gift;
+    assert.equal(later.handoff_revision,1);assert.equal(later.point_revision,2);assert.equal(later.point_name,"Điểm B kiểm thử");
+    assert.equal((await post({...pledge,amount:2})).status,409);
+    assert.equal((await post({...pledge,amount:5,pointRevision:2})).status,201);
+    html=await (await fetch(shareUrl)).text();
+    assert.match(html,/Đã đủ số lượng đăng ký/);assert.doesNotMatch(html,/Mở Google Maps|Chia sẻ nhu cầu/);
+    const day=new Date(Date.now()+7*3_600_000).toISOString().slice(0,10);
+    const delivery={action:"recordDelivery",slug:ops,needId,quantity:4,title:"Đợt bàn giao thử",day};
+    assert.equal((await post(delivery,organizer)).status,409,"Đã hẹn không phải đã nhận");
+    assert.equal((await post({action:"receive",slug:ops,code:gift.code,actual:5},organizer)).status,200);
+    assert.equal((await post({...delivery,day:"9999-01-01"},organizer)).status,409);
+    assert.equal((await post({...delivery,updateId:2_000_000},organizer)).status,409);
+    const deliveryKey=newKey();
+    assert.equal((await post(delivery,organizer,deliveryKey)).status,200);
+    assert.equal((await post(delivery,organizer,deliveryKey)).status,200);
+    assert.equal((await post({...delivery,quantity:2},organizer)).status,409);
+    html=await (await fetch(`${base}/ket-qua`)).text();
+    assert.match(html,/<dt>Đang hẹn<\/dt><dd>5<\/dd>/);
+    assert.match(html,/<dt>Đã nhận<\/dt><dd>5<\/dd>/);
+    assert.match(html,/<dt>Đã bàn giao<\/dt><dd>4<\/dd>/);
+    assert.match(html,/Đợt bàn giao thử/);assert.doesNotMatch(html,new RegExp(gift.code));
+    const soon=new Date(Date.now()+10*3_600_000).toISOString().slice(0,16),nowSlot=new Date(Date.now()+7*3_600_000+20*60_000).toISOString().slice(0,16);
+    assert.equal((await post({action:"addShift",slug:ops,title:"Ca mở điểm danh",location:"Điểm công khai",startLocal:nowSlot,capacity:2},organizer)).status,200);
+    assert.equal((await post({action:"addShift",slug:ops,title:"Ca chưa mở điểm danh",location:"Điểm công khai",startLocal:soon,capacity:2},organizer)).status,200);
+    const shiftPage=await fetch(base);
+    assert.equal(shiftPage.status,200,log);
+    html=await shiftPage.text();
+    const shiftIds=[...html.matchAll(/id="ca-(\d+)"/g)].map(value=>Number(value[1]));
+    assert.equal(shiftIds.length,2,`Expected two future shifts: ${html.includes("Ca mở điểm danh")} · ${html.includes("Góp thời gian")}\n${log}`);
+    const book=async shiftId=>{const r=await post({action:"bookVolunteer",slug:ops,shiftId},undefined,undefined,"203.0.113.42");assert.equal(r.status,201);return r.json();};
+    const current=await book(shiftIds[0]),future=await book(shiftIds[1]);
+    const check={action:"checkInVolunteer",slug:ops,code:current.booking.code};
+    assert.equal((await post(check)).status,401);
+    assert.equal((await post({...check,slug},organizer)).status,409);
+    assert.equal((await post({...check,code:future.booking.code},organizer)).status,409);
+    assert.equal((await post({action:"cancelVolunteer",code:future.booking.code,actionToken:future.actionToken})).status,200);
+    assert.equal((await post({...check,code:future.booking.code},organizer)).status,409);
+    const attendance=await post(check,organizer);assert.equal(attendance.status,200);
+    const signed=await attendance.json();assert.ok(signed.booking.checked_in_at);assert.equal(signed.duplicate,false);
+    assert.equal((await (await post(check,organizer)).json()).duplicate,true);
+    assert.equal((await post({action:"cancelVolunteer",code:current.booking.code,actionToken:current.actionToken})).status,409);
+    const lookup=await (await post({action:"lookup",code:current.booking.code})).json();
+    assert.equal(lookup.booking.checked_in_at,signed.booking.checked_in_at);
+    const shared=await (await fetch(`${base}?xemCa=${shiftIds[0]}`)).text();
+    assert.match(shared,/Ca mở điểm danh/);assert.match(shared,/Chia sẻ ca/);assert.doesNotMatch(shared,new RegExp(current.booking.code));
+    assert.match(await (await fetch(`${base}/ket-qua`)).text(),/<dt>Lượt đã điểm danh<\/dt><dd>1<\/dd>/);
+    assert.equal((await post({action:"close",slug:ops},admin)).status,200);
+    assert.match(await (await fetch(`${base}/ket-qua`)).text(),/Đợt bàn giao thử/);
+    assert.match(await (await fetch(`${base}?xemCa=${shiftIds[0]}`)).text(),/Đã ngừng đăng ký/);
+  });
 });

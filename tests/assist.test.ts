@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { alternativeFilters, assistMatches, emptyAssistFilters, parseAssist, resolveAssist, validDay } from "../lib/assist.ts";
+import { alternativeFilters, assistMatches, demoCashAmountIssue, emptyAssistFilters, parseAssist, resolveAssist, validDay } from "../lib/assist.ts";
 import type { Campaign, Need, VolunteerShift } from "../lib/domain.ts";
 
 const now=Date.parse("2026-11-25T02:00:00.000Z");
@@ -36,6 +36,20 @@ test("không ép câu lạc đề, món chưa hỗ trợ hoặc câu phủ đị
   }
   assert.deepEqual(parse("Không có gạo nhưng có 2 chiếc chăn bông").filters.items,[{topic:"blankets",quantity:2,unit:"chiếc"}]);
   assert.equal(parse("Mình có gạo ở Thanh Xuân muốn tặng").filters.location,"thanh xuan");
+});
+
+test("số tiền lớn vẫn cho xem chiến dịch và giải thích trần demo, không tự chia hoặc điền số khác",()=>{
+  for(const text of ["Tôi có 20 tỉ","Góp 20 tỷ", "Dự định góp 20.000.000.000 đồng"]) {
+    const {filters,notes}=parse(text);
+    assert.equal(demoCashAmountIssue(text),"over",text);
+    assert.deepEqual(filters.modes,["cash"]);
+    assert.equal(filters.money,null);
+    assert.match(notes[0],/vượt mức tối đa/);
+  }
+  assert.equal(parse("Mình góp 1 tỉ").filters.money,1_000_000_000);
+  assert.equal(demoCashAmountIssue("Chuyển khoản 500đ"),"under");
+  assert.equal(demoCashAmountIssue("Không góp 20 tỉ"),null);
+  assert.deepEqual(parse("Không góp 20 tỉ").filters.modes,[]);
 });
 
 test("giải thích khi lịch mơ hồ, giữ ngày cụ thể theo giờ Việt Nam",()=>{

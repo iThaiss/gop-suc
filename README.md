@@ -37,6 +37,9 @@ Trong project Vercel, thêm `DATABASE_URL`, `SITE_URL` (địa chỉ HTTPS chín
 | Ảnh chứng từ | `app/api/gopsuc/expense-photos`, `lib/db.ts` | Quản trị viên có thể đính kèm một ảnh chứng từ mô phỏng sau khi xác nhận đã che dữ liệu cá nhân. Ảnh được nén WebP và thêm mã SHA-256 của tệp hiển thị; mã này không chứng minh khoản chi hoặc giấy tờ là thật. Có thể ẩn ảnh mà không đổi số tiền trong sổ thu chi. |
 | Bàn điều phối | `components/coordination-board.tsx`, `lib/coordination.ts` | Gom phiếu hiện vật chờ, chiến dịch chờ duyệt và ca trong 48 giờ còn trống ít nhất 30%, theo quyền quản lý. Mỗi việc dẫn đến đúng mục xử lý. Tab Nhật ký có thể điền bản nháp bằng số liệu đã ghi nhận, không tự công bố. |
 | Tìm phiếu tại điểm bàn giao | `components/handoff-finder.tsx`, `app/api/gopsuc/route.ts` | Dán mã đầy đủ để tìm phiếu hiện vật trong chiến dịch đã chọn, kể cả phiếu ở trang khác hoặc đã xử lý. Máy chủ kiểm tra quyền quản lý; chỉ phiếu chờ mới xác nhận hoặc hủy được. |
+| Điểm tiếp nhận | `components/handoff-point.tsx`, `app/quan-tri/page.tsx` | Ban tổ chức ghi tên, địa chỉ và giờ nhận riêng cho từng nhu cầu. Chỉ bật chỉ đường khi địa chỉ được phép công khai và đã kiểm tra. Phiếu đang chờ báo khi phiên bản điểm nhận đổi; điểm mô phỏng không có chỉ đường. |
+| Kết quả bàn giao và điểm danh | `app/chien-dich/[slug]/ket-qua`, `lib/db.ts` | Tách số đang hẹn, thực nhận, đã bàn giao và ba số thu chi. Chỉ ghi đợt đã diễn ra, không quá số đã nhận; có thể dẫn tới nhật ký. Điểm danh bằng mã từ 1 giờ trước đến 12 giờ sau giờ ca, lặp không cộng thêm. Kết quả công khai chỉ hiện tổng lượt, không có mã phiếu. |
+| Chia sẻ nhu cầu và ca | `app/chien-dich/[slug]/page.tsx`, `components/volunteer.tsx` | Liên kết mở đúng nhu cầu hoặc ca, có tiêu đề xem trước riêng. Không mang mã phiếu; lượt xem luôn lấy tình trạng còn nhận mới nhất. |
 | Ca tình nguyện | `components/volunteer.tsx`, `lib/db.ts` | Người tổ chức đặt giờ Việt Nam và giới hạn số chỗ. Mỗi lần đăng ký cấp mã riêng để tra cứu hoặc trả chỗ trước giờ bắt đầu. Hệ thống kiểm tra sức chứa trong cùng giao dịch với việc giữ chỗ. |
 | Thêm ca vào lịch | `lib/calendar.ts`, `app/api/gopsuc/volunteer-calendar` | Tải tệp `.ics` từ phiếu tình nguyện. Tệp có giờ bắt đầu, điểm tập trung và đường dẫn chiến dịch công khai, không chứa mã phiếu. Tệp đã lưu độc lập với đặt chỗ: khi hủy, khách cần xóa sự kiện trên lịch của mình. |
 | Theo dõi sau khi góp | `app/tra-cuu`, `components/receipt-impact.tsx` | Phiếu cá nhân tách riêng với kết quả chung của chiến dịch. Xem tiến độ, liên kết thu chi và hai cập nhật công khai gần nhất, kể cả sau khi chiến dịch đóng. |
@@ -54,6 +57,8 @@ Trợ lý dùng bộ phân loại dựa trên độ tương đồng với câu m
 3. Mở trang chủ, nhập một câu thử không chứa thông tin cá nhân, bấm **Nhờ AI đọc câu này**, kiểm tra điều kiện và bấm **Xác nhận điều kiện và tìm**. AI chỉ bóc tách câu hỏi; không được cung cấp dữ liệu nội bộ hay quyền thao tác. Việc tìm, kiểm tra sức chứa và giữ chỗ vẫn do Góp Sức xử lý theo luồng cũ.
 
 **Tìm gợi ý** và bộ lọc thủ công vẫn chạy cục bộ trên máy chủ Góp Sức. Chỉ bước người dùng chủ động chọn AI gửi câu hỏi tới OpenRouter. Có kiểm tra các dạng thông tin riêng tư phổ biến nhưng không thể phát hiện tất cả: người dùng không nên nhập tên, số điện thoại, mã phiếu hoặc địa chỉ nhà. Hỗ trợ AI giới hạn 4 lần/phút theo IP và 25 lần/ngày theo giờ Việt Nam cho cả web. Khi hết hạn mức, lỗi hoặc phản hồi quá chậm, bộ lọc cục bộ tiếp tục hoạt động. Xóa biến khóa và triển khai lại để tắt tính năng. `preview:clean` và kiểm thử tự động không sử dụng key thật.
+
+Trần mô phỏng là 1.000–1.000.000.000 ₫ mỗi phiếu. Ví dụ “Tôi có 20 tỉ” được xử lý cục bộ: giải thích giới hạn, vẫn hiển thị chiến dịch và để người dùng tự nhập một số hợp lệ. Không gọi AI, không chia khoản và không tạo phiếu tự động.
 
 Chạy `node scripts/benchmark-assist.mjs` để chấm bộ lọc cục bộ trên 30 câu giả lập (phủ định, nhiều ý, số lượng, ngày tương đối và món không hỗ trợ). Chỉ thêm `--openrouter` nếu chủ động muốn so với mô hình thực bằng key thử nghiệm đã được nạp an toàn vào môi trường: chế độ này gọi API tối đa 30 lần và có thể tốn credit. Các câu thử không phải dữ liệu từ người dùng.
 
@@ -75,6 +80,8 @@ npm run test:api
 ```
 
 Tạo nhánh riêng cho mỗi thay đổi rồi mở pull request. GitHub Actions chạy kiểm tra kiểu dữ liệu, kiểm thử nghiệp vụ, build và kiểm tra API quản trị trên bản build. Kiểm tra API tự khởi động một bản chạy cục bộ với SQLite tạm, không sử dụng dữ liệu đang chạy hoặc dữ liệu online. Tệp cơ sở dữ liệu, cấu hình cá nhân và dữ liệu thật không được đưa lên Git.
+
+Có thể kiểm tra giao diện ở 360, 768 và 1440 px bằng `node tests/browser-smoke.mjs http://127.0.0.1:3101` sau khi chạy `preview:clean`. Đặt `GOPSUC_CHROME_PATH` trỏ đến Chrome; kiểm thử tạo hồ sơ trình duyệt tạm riêng và không tạo phiếu hay gọi OpenRouter.
 
 ### Tham khảo
 

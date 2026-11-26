@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Search } from "lucide-react";
 import type { HandoffReceipt } from "../lib/domain";
 import { ActionForm } from "./admin";
+import { HandoffPoint } from "./handoff-point";
 import { api } from "./client";
 
 export function HandoffActions({gift,onSaved}: {gift:HandoffReceipt;onSaved?:()=>void}) {
@@ -69,7 +70,7 @@ export function HandoffFinder({slug}: {slug:string}) {
     {gift&&<article className="handoff-result">
       <header><h4 ref={resultHeading} tabIndex={-1}>{gift.needName??"Phiếu hiện vật"}</h4><span className="admin-state" role="status">{status}</span></header>
       <p>Đã hẹn: <strong>{gift.amount} {gift.unit}</strong>{gift.status==="confirmed"&&<> · Thực nhận: <strong>{gift.actual} {gift.unit}</strong></>}</p>
-      {gift.handoff&&<small>{gift.handoff}</small>}
+      {gift.status==="pending"&&<HandoffPoint point={gift} fallback={gift.handoff} compact/>}
       <HandoffActions key={gift.code} gift={gift} onSaved={()=>{if(current.current===gift.code) void query(gift.code);}}/>
     </article>}
   </section>;

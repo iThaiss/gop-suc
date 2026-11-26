@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { once } from "node:events";
 import { createInterface } from "node:readline";
 import pg from "pg";
 import { postgresConfig } from "../lib/postgres-config.ts";
@@ -8,14 +7,14 @@ import { postgresConfig } from "../lib/postgres-config.ts";
 let url=process.env.DATABASE_URL;
 if (!url) {
   const stdin=createInterface({input:process.stdin});
-  const [line]=await once(stdin,"line");
+  for await (const line of stdin) {url=line.trim();break;}
   stdin.close();
-  url=line.trim();
 }
 if (!url) throw new Error("Missing DATABASE_URL");
 process.env.DATABASE_URL=url;
-const {all,bookVolunteer,campaign,campaignImpact,campaigns,cancelVolunteer,confirmCash,contribute,expenses,manage,needs,publicExpensePhoto,publicUpdatePhoto,publicVolunteerCalendar,recordExpense,transaction,updates,volunteerShifts}=await import("../lib/db.ts");
+const {all,bookVolunteer,campaign,campaignImpact,campaigns,cancelVolunteer,checkInVolunteer,confirmCash,contribute,expenses,goodsDeliveries,manage,needs,publicExpensePhoto,publicUpdatePhoto,publicVolunteerCalendar,receipt,recordDelivery,recordExpense,transaction,updates,volunteerShifts}=await import("../lib/db.ts");
 const {assistMatches,parseAssist}=await import("../lib/assist.ts");
+const {vnToday}=await import("../lib/domain.ts");
 const [rows,items,posts,shifts]=await Promise.all([
   campaigns(),needs(),updates("lop-hoc-sau-mua"),volunteerShifts("lop-hoc-sau-mua"),
 ]);
@@ -36,6 +35,8 @@ try {
   assert.equal(roles.rows[0].anon_photo,false);
   assert.equal(roles.rows[0].anon_replay,false);
   assert.equal(roles.rows[0].role,"gopsuc_runtime");
+  const operations=await session.query("select has_table_privilege('anon','gopsuc.handoff_points','SELECT') as anon_point, has_table_privilege('anon','gopsuc.goods_deliveries','SELECT') as anon_delivery, has_table_privilege(current_user,'gopsuc.goods_deliveries','DELETE') as runtime_delete");
+  assert.deepEqual(operations.rows[0],{anon_point:false,anon_delivery:false,runtime_delete:false});
   console.log("PostgreSQL: read models, runtime writes, and private schema verified.");
 } finally {
   await session.query("ROLLBACK");
@@ -43,8 +44,8 @@ try {
   await pool.end();
 }
 const rollback = new Error("discard validation fixtures");
+const slug=`kiem-tra-trien-khai-${randomBytes(5).toString("hex")}`;
 await assert.rejects(transaction(async()=>{
-  const slug="kiem-tra-trien-khai";
   const draft={title:"Test",description:"Test",category:"Giáo dục",location:"Huế",cover:"school",goal:50_000};
   await manage("organizer",slug,"create",draft);
   await manage("organizer",slug,"editDraft",{...draft,title:"Updated"});
@@ -62,7 +63,12 @@ await assert.rejects(transaction(async()=>{
   assert.equal((await campaign(slug)).received,25000);
   await manage("organizer",slug,"need",{name:"Dụng cụ",unit:"bộ",target:5,handoff:"Điểm demo",topic:"learning"});
   const [item]=await needs(slug);
-  const {gift:goods}=await contribute({slug,kind:"goods",amount:5,needId:item.id});
+  const point={needId:item.id,pointName:"Điểm kiểm thử",address:"Địa chỉ mẫu",hours:"08:00–10:00",publishPoint:"yes"};
+  await manage("organizer",slug,"savePoint",point);
+  const {gift:goods}=await contribute({slug,kind:"goods",amount:5,needId:item.id,pointRevision:1});
+  await manage("organizer",slug,"savePoint",{...point,hours:"09:00–11:00"});
+  assert.equal((await receipt(goods.code)).point_revision,2);
+  assert.equal((await receipt(goods.code)).handoff_revision,1);
   await assert.rejects(contribute({slug,kind:"goods",amount:1,needId:item.id}), /vượt quá/);
   await manage("organizer",slug,"receive",{code:goods.code,actual:4});
   assert.equal((await needs(slug))[0].received,4);
@@ -70,6 +76,13 @@ await assert.rejects(transaction(async()=>{
   await manage("organizer",slug,"update",{title:"Test photo",body:"Test report",image:""},bytes);
   const [post]=await updates(slug);
   assert.deepEqual(await publicUpdatePhoto(slug,post.id),bytes);
+  const batch={needId:item.id,quantity:3,title:"Bàn giao kiểm thử",day:vnToday(),updateId:post.id};
+  const deliveryKey=randomBytes(32).toString("hex");
+  await recordDelivery("organizer",slug,batch,deliveryKey);
+  await recordDelivery("organizer",slug,batch,deliveryKey);
+  await assert.rejects(recordDelivery("organizer",slug,{...batch,quantity:2}),/vượt số đã nhận/);
+  assert.equal((await needs(slug))[0].delivered,3);
+  assert.deepEqual((await goodsDeliveries(slug)).map(row=>[row.quantity,row.update_id]),[[3,post.id]]);
   const local=new Date(Date.now()+48*3600_000).toISOString().slice(0,16);
   await manage("organizer",slug,"addShift",{title:"Test shift",location:"Demo",startLocal:local,capacity:1});
   const [shift]=await volunteerShifts(slug);
@@ -91,6 +104,10 @@ await assert.rejects(transaction(async()=>{
   await assert.rejects(bookVolunteer(slug,shift.id),/đủ người/);
   await assert.rejects(cancelVolunteer(booking.code,cashToken),/liên kết thao tác riêng/);
   assert.equal((await cancelVolunteer(booking.code,bookingToken)).status,"cancelled");
+  const second=await bookVolunteer(slug,shift.id);
+  assert.equal((await checkInVolunteer("organizer",slug,second.booking.code,Date.parse(shift.startsAt))).duplicate,false);
+  assert.equal((await checkInVolunteer("organizer",slug,second.booking.code,Date.parse(shift.startsAt))).duplicate,true);
+  assert.equal((await volunteerShifts(slug))[0].attended,1);
   await all("INSERT INTO sessions VALUES(?,?,?)","deployment-check","admin",0);
   await all("DELETE FROM sessions WHERE token=?","deployment-check");
   const cost={title:"Test",amount:25000,evidence:"Demo"};
@@ -108,6 +125,6 @@ await assert.rejects(transaction(async()=>{
   assert.equal((await campaign(slug)).spent,25000);
   throw rollback;
 }),error=>error===rollback);
-assert.equal(await campaign("kiem-tra-trien-khai"),undefined);
-console.log("Campaigns, private QR access, goods, impact, assistant, shifts, sessions and expenses verified without keeping test data.");
+assert.equal(await campaign(slug),undefined);
+console.log("Campaigns, private QR access, handoff revision, delivery totals, check-in and expenses verified without keeping test fixtures.");
 process.exit(0);

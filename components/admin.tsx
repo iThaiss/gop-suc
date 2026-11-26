@@ -27,6 +27,7 @@ export function ActionForm({ action, slug, children, label, numeric=[], tone="pr
         attempt=requestAttempt({action,slug,fields,bytes},pending.current);
         pending.current=attempt;
       }
+      if(action==="recordDelivery") {attempt=requestAttempt({action,slug,fields},pending.current);pending.current=attempt;}
       if ((action==="update"||action==="expense") && photo instanceof File && photo.size) {
         data.set("action",action);
         data.set("slug",slug??"");

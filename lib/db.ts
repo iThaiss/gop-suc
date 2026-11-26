@@ -5,13 +5,16 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import pg from "pg";
 import { postgresConfig } from "./postgres-config.ts";
-import type { Campaign, CampaignImpact, Need, Update, Expense, Receipt, Role, VolunteerShift, VolunteerBooking } from "./domain.ts";
+import type { Campaign, CampaignImpact, Need, Update, Expense, Receipt, Role, VolunteerShift, VolunteerBooking, GoodsDelivery } from "./domain.ts";
+import { validDay } from "./assist.ts";
+import { canCheckIn, vnToday } from "./domain.ts";
 
 let connection: DatabaseSync | undefined;
 const campaignFields = `c.*, COALESCE((SELECT SUM(amount) FROM receipts WHERE slug=c.slug
   AND kind='cash' AND status='confirmed'),0) AS received,
   COALESCE((SELECT SUM(amount) FROM expenses WHERE slug=c.slug),0) AS spent`;
-const receiptFields = "r.code,r.slug,r.kind,r.amount,r.status,r.actual,r.needId,n.name AS needName,n.unit,n.handoff";
+const pointFields = "p.name AS point_name,p.address AS point_address,p.hours AS point_hours,p.map_enabled AS point_map,p.revision AS point_revision";
+const receiptFields = `r.code,r.slug,r.kind,r.amount,r.status,r.actual,r.needId,n.name AS needName,n.unit,n.handoff,r.handoff_revision,${pointFields}`;
 
 function sqlite() {
   if (process.env.VERCEL==="1") throw new Error("DATABASE_URL is required on Vercel.");
@@ -58,6 +61,14 @@ function sqlite() {
       code TEXT PRIMARY KEY, shiftId INTEGER NOT NULL REFERENCES volunteer_shifts(id),
       status TEXT NOT NULL CHECK(status IN ('booked','cancelled')));
     CREATE INDEX IF NOT EXISTS volunteer_bookings_shift ON volunteer_bookings(shiftId,status);
+    CREATE TABLE IF NOT EXISTS handoff_points(
+      need_id INTEGER PRIMARY KEY REFERENCES needs(id), name TEXT NOT NULL, address TEXT NOT NULL, hours TEXT NOT NULL,
+      map_enabled INTEGER NOT NULL DEFAULT 0 CHECK(map_enabled IN (0,1)), revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>0));
+    CREATE TABLE IF NOT EXISTS goods_deliveries(
+      id INTEGER PRIMARY KEY, need_id INTEGER NOT NULL REFERENCES needs(id), quantity INTEGER NOT NULL CHECK(quantity BETWEEN 1 AND 100000),
+      title TEXT NOT NULL, delivery_day TEXT NOT NULL, update_id INTEGER REFERENCES updates(id));
+    CREATE INDEX IF NOT EXISTS goods_deliveries_need ON goods_deliveries(need_id,delivery_day DESC,id DESC);
+    CREATE INDEX IF NOT EXISTS goods_deliveries_update ON goods_deliveries(update_id);
     CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, role TEXT NOT NULL, until INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS limits(key TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS request_replays(
@@ -76,6 +87,22 @@ function sqlite() {
       start.setUTCHours(2,0,0,0);
       database.prepare("INSERT INTO volunteer_shifts(slug,title,location,startsAt,capacity) SELECT slug,?,?,?,? FROM campaigns WHERE slug='lop-hoc-sau-mua'")
         .run("Đóng gói đồ dùng học tập","Điểm nhận demo A",start.toISOString(),8);
+    }
+    if (database.prepare("INSERT OR IGNORE INTO metadata VALUES('campaign-operations-v1')").run().changes) {
+      database.exec("ALTER TABLE receipts ADD COLUMN handoff_revision INTEGER CHECK(handoff_revision>=0); ALTER TABLE volunteer_bookings ADD COLUMN checked_in_at TEXT CHECK(checked_in_at IS NULL OR status='booked');");
+      database.exec(`INSERT INTO handoff_points(need_id,name,address,hours)
+        SELECT n.id, substr(n.handoff,1,instr(n.handoff,' · ')-1), c.location || ' · địa điểm minh họa (không đến trực tiếp)', substr(n.handoff,instr(n.handoff,' · ')+3)
+        FROM needs n JOIN campaigns c ON c.slug=n.slug
+        WHERE (n.slug='lop-hoc-sau-mua' AND n.handoff='Điểm nhận demo A · Thứ bảy, 08:00–11:00')
+           OR (n.slug='bep-am-cuoi-tuan' AND n.handoff='Điểm nhận demo B · Chủ nhật, 07:00–09:00')
+           OR (n.slug='vat-tu-sau-mua' AND n.handoff='Điểm nhận demo C · Thứ bảy, 08:00–12:00');
+        INSERT INTO goods_deliveries(need_id,quantity,title,delivery_day)
+        SELECT n.id, 24, 'Đợt 1 · Bàn giao dụng cụ học tập (mô phỏng)', substr(u.created,1,10)
+        FROM needs n JOIN updates u ON u.slug=n.slug
+        WHERE n.slug='lop-hoc-sau-mua' AND n.name='Bộ dụng cụ học tập' AND n.topic='learning'
+          AND u.title='Đã nhận 80 bộ dụng cụ học tập'
+          AND (SELECT COALESCE(SUM(r.actual),0) FROM receipts r WHERE r.needId=n.id AND r.status='confirmed')>=24
+        ORDER BY u.id LIMIT 1`);
     }
     database.exec("COMMIT");
   } catch (error) {
@@ -120,12 +147,12 @@ function postgres(peer: Pick<pg.PoolClient,"query">):Executor {
     let bind=0;
     const statement=sql.replace(/\?/g,()=>"$"+ ++bind)
       .replace(/c\.rowid/g,"c.position").replace(/\b(r\.)?rowid\b/g,"$1sequence")
-      .replace(/\b(FROM|JOIN|INTO|UPDATE) (campaigns|needs|receipts|expenses|expense_photos|updates|update_photos|volunteer_shifts|volunteer_bookings|sessions|limits|request_replays)\b/gi,"$1 gopsuc.$2");
+      .replace(/\b(FROM|JOIN|INTO|UPDATE) (campaigns|needs|receipts|expenses|expense_photos|updates|update_photos|volunteer_shifts|volunteer_bookings|sessions|limits|request_replays|handoff_points|goods_deliveries)\b/gi,"$1 gopsuc.$2");
     const {rows}=await peer.query(statement,values.map(v=>v instanceof Uint8Array ? Buffer.from(v) : v));
     return rows.map(row=>{
       const columns: Record<string,string>={needid:"needId",needname:"needName",hasphoto:"hasPhoto",startsat:"startsAt"};
       return Object.fromEntries(Object.entries(row).map(([key,value])=>[
-        columns[key]??key, ["received","spent","pledged","count","reserved","hasphoto"].includes(key)?Number(value):value,
+        columns[key]??key, ["received","spent","pledged","count","reserved","hasphoto","delivered","attended"].includes(key)?Number(value):value,
       ]));
     });
   };
@@ -172,9 +199,13 @@ export async function campaignImpact(slug: string): Promise<CampaignImpact | nul
 }
 export const needs = (slug?: string) => all<Need>(`
   SELECT n.*, COALESCE(SUM(CASE WHEN r.status='confirmed' THEN r.actual ELSE 0 END),0) AS received,
-  COALESCE(SUM(CASE WHEN r.status='pending' THEN r.amount ELSE 0 END),0) AS pledged
-  FROM needs n JOIN campaigns c ON c.slug=n.slug LEFT JOIN receipts r ON r.needId=n.id
-  WHERE ${slug ? "n.slug=?" : "c.status='active'"} GROUP BY n.id ORDER BY n.id`,...(slug ? [slug] : []))
+  COALESCE(SUM(CASE WHEN r.status='pending' THEN r.amount ELSE 0 END),0) AS pledged,
+  COALESCE((SELECT SUM(d.quantity) FROM goods_deliveries d WHERE d.need_id=n.id),0) AS delivered,${pointFields}
+  FROM needs n JOIN campaigns c ON c.slug=n.slug LEFT JOIN receipts r ON r.needId=n.id LEFT JOIN handoff_points p ON p.need_id=n.id
+  WHERE ${slug ? "n.slug=?" : "c.status='active'"} GROUP BY n.id,p.need_id ORDER BY n.id`,...(slug ? [slug] : []))
+export const goodsDeliveries=(slug:string,limit=20,offset=0)=>all<GoodsDelivery>(`
+  SELECT d.id,d.need_id,d.quantity,d.title,d.delivery_day,d.update_id,n.name,n.unit FROM goods_deliveries d JOIN needs n ON n.id=d.need_id
+  WHERE n.slug=? ORDER BY d.delivery_day DESC,d.id DESC LIMIT ? OFFSET ?`,slug,limit,offset);
 export const updates = (slug: string) => all<Update>("SELECT u.*,EXISTS(SELECT 1 FROM update_photos p WHERE p.updateId=u.id) AS hasPhoto FROM updates u WHERE slug=? ORDER BY id DESC",slug)
 export const publicUpdatePhoto = async (slug: string, id: number) => (await get<{image:Uint8Array}>(`
   SELECT p.image FROM update_photos p JOIN updates u ON u.id=p.updateId JOIN campaigns c ON c.slug=u.slug
@@ -190,12 +221,13 @@ export const publicExpensePhoto = (slug:string,id:number) => get<{image:Uint8Arr
   WHERE e.slug=? AND e.id=? AND p.is_public=1 AND c.status!='draft'
 `,slug,id);
 export const publicGifts = (slug: string) => all<{name:string;amount:number;note:string|null}>("SELECT COALESCE(name,'****') AS name,amount,note FROM receipts WHERE slug=? AND kind='cash' AND status='confirmed' ORDER BY rowid DESC LIMIT 8",slug)
-export const receipt = (code: string) => get<Receipt>(`SELECT ${receiptFields} FROM receipts r LEFT JOIN needs n ON n.id=r.needId WHERE r.code=?`,code)
+export const receipt = (code: string) => get<Receipt>(`SELECT ${receiptFields} FROM receipts r LEFT JOIN needs n ON n.id=r.needId LEFT JOIN handoff_points p ON p.need_id=n.id WHERE r.code=?`,code)
 export const GOODS_PAGE_SIZE = 15;
-export const pendingGoods = (slug: string, offset = 0) => all<Receipt>(`SELECT ${receiptFields} FROM receipts r LEFT JOIN needs n ON n.id=r.needId WHERE r.slug=? AND r.status='pending' AND r.kind='goods' ORDER BY r.rowid DESC LIMIT ? OFFSET ?`,slug, GOODS_PAGE_SIZE, offset)
+export const pendingGoods = (slug: string, offset = 0) => all<Receipt>(`SELECT ${receiptFields} FROM receipts r LEFT JOIN needs n ON n.id=r.needId LEFT JOIN handoff_points p ON p.need_id=n.id WHERE r.slug=? AND r.status='pending' AND r.kind='goods' ORDER BY r.rowid DESC LIMIT ? OFFSET ?`,slug, GOODS_PAGE_SIZE, offset)
 export const pendingCounts = async () => new Map((await all<{slug:string;count:number}>("SELECT slug, COUNT(*) AS count FROM receipts WHERE kind='goods' AND status='pending' GROUP BY slug")).map(row => [row.slug,row.count]));
 export const volunteerShifts = (slug: string) => all<VolunteerShift>(`
-  SELECT s.*, (SELECT COUNT(*) FROM volunteer_bookings b WHERE b.shiftId=s.id AND b.status='booked') AS reserved
+  SELECT s.*, (SELECT COUNT(*) FROM volunteer_bookings b WHERE b.shiftId=s.id AND b.status='booked') AS reserved,
+    (SELECT COUNT(*) FROM volunteer_bookings b WHERE b.shiftId=s.id AND b.status='booked' AND b.checked_in_at IS NOT NULL) AS attended
   FROM volunteer_shifts s WHERE s.slug=? ORDER BY s.startsAt,s.id
 `,slug)
 export const publicOpenShifts = (now:string) => all<VolunteerShift>(`
@@ -207,7 +239,7 @@ export const publicOpenShifts = (now:string) => all<VolunteerShift>(`
   SELECT * FROM upcoming WHERE reserved<capacity ORDER BY startsAt,id
 `,now);
 export const volunteerBooking = (code: string) => get<VolunteerBooking>(`
-  SELECT b.code,s.slug,s.id AS "shiftId",s.title,s.location,s.startsAt,b.status
+  SELECT b.code,s.slug,s.id AS "shiftId",s.title,s.location,s.startsAt,b.status,b.checked_in_at
   FROM volunteer_bookings b JOIN volunteer_shifts s ON s.id=b.shiftId WHERE b.code=?
 `,code)
 export const publicVolunteerCalendar = (slug:string,id:number) => get<Pick<VolunteerShift,"id"|"slug"|"title"|"location"|"startsAt">>(`
@@ -257,7 +289,7 @@ export async function transaction<T>(action:()=>Promise<T>):Promise<T> {
   });
 }
 
-type ReplayScope="contribute"|"bookVolunteer"|"expense";
+type ReplayScope="contribute"|"bookVolunteer"|"expense"|"delivery";
 const digestHex=(value:string)=>actionDigest(value).toString("hex");
 function privateActionToken(scope:ReplayScope,code:string,key?:string) {
   return key ? digestHex(`gopsuc:receipt-action:v1\0${scope}\0${code}\0${key}`) : randomBytes(32).toString("hex");
@@ -278,18 +310,22 @@ function writeOnce<T>(scope:ReplayScope,key:string|undefined,payload:unknown[],c
   });
 }
 
-export function contribute(input: {slug:string;kind:"cash"|"goods";amount:number;needId?:number;name?:string;note?:string},key?:string) {
-  return writeOnce("contribute",key,[input.slug,input.kind,input.amount,input.kind==="goods"?input.needId??null:null,input.name||null,input.note||null],async ()=>{
+export function contribute(input: {slug:string;kind:"cash"|"goods";amount:number;needId?:number;name?:string;note?:string;pointRevision?:number},key?:string) {
+  const expected=input.kind==="goods"?input.pointRevision:undefined;
+  return writeOnce("contribute",key,[input.slug,input.kind,input.amount,input.kind==="goods"?input.needId??null:null,input.name||null,input.note||null,...(expected===undefined?[]:[expected])],async ()=>{
     if ((await campaign(input.slug))?.status !== "active") throw new RuleError("Chiến dịch đã ngừng nhận đóng góp.");
     let needId: number | null = null;
+    let pointRevision:number|null=null;
     if (input.kind === "goods") {
       const need = (await needs(input.slug)).find((item) => item.id === input.needId);
       if (!need || input.amount > need.target - need.received - need.pledged) throw new RuleError("Số lượng vượt quá phần còn có thể đăng ký.");
       needId = need.id;
+      pointRevision=need.point_revision??0;
+      if(expected!==undefined&&expected!==pointRevision) throw new RuleError("Điểm tiếp nhận vừa thay đổi. Tải lại trang và xem địa chỉ, giờ nhận mới trước khi đặt hẹn.");
     }
     const code = randomBytes(16).toString("hex");
     const actionToken = input.kind === "cash" ? privateActionToken("contribute",code,key) : null;
-    await all("INSERT INTO receipts(code,slug,kind,amount,needId,name,note,action_hash) VALUES(?,?,?,?,?,?,?,?)",code,input.slug,input.kind,input.amount,needId,input.name || null,input.note || null,actionToken ? actionDigest(actionToken).toString("hex") : null);
+    await all("INSERT INTO receipts(code,slug,kind,amount,needId,name,note,action_hash,handoff_revision) VALUES(?,?,?,?,?,?,?,?,?)",code,input.slug,input.kind,input.amount,needId,input.name || null,input.note || null,actionToken ? actionDigest(actionToken).toString("hex") : null,pointRevision);
     return {reference:code,value:{gift:(await receipt(code))!,actionToken}};
   },async code=>{
     const gift=await receipt(code);
@@ -328,10 +364,39 @@ export function cancelVolunteer(code: string, actionToken?: string) {
     requireReceiptAccess((await get<{action_hash:string|null}>("SELECT action_hash FROM volunteer_bookings WHERE code=?",code))?.action_hash,actionToken);
     const booking=(await volunteerBooking(code))!;
     if (booking.status==="cancelled") return booking;
+    if (booking.checked_in_at) throw new RuleError("Phiếu đã điểm danh nên không thể hủy.");
     if (Date.parse(booking.startsAt)<=Date.now()) throw new RuleError("Ca đã bắt đầu và không thể hủy.");
     await all("UPDATE volunteer_bookings SET status='cancelled' WHERE code=?",code);
     return (await volunteerBooking(code))!;
   });
+}
+
+export function checkInVolunteer(role:Role,slug:string,code:string,now=Date.now()) {
+  return transaction(async()=>{
+    const c=await campaign(slug);
+    if(!c||c.status==="draft"||(role!=="admin"&&c.owner!==role)) throw new RuleError("Không tìm thấy phiếu tình nguyện của chiến dịch đang chọn.");
+    const booking=await volunteerBooking(code);
+    if(!booking||booking.slug!==slug) throw new RuleError("Không tìm thấy phiếu tình nguyện của chiến dịch đang chọn.");
+    if(booking.checked_in_at) return {booking,duplicate:true};
+    if(booking.status!=="booked") throw new RuleError("Phiếu đã hủy, không thể điểm danh.");
+    if(!canCheckIn(booking.startsAt,now)) throw new RuleError("Chỉ điểm danh từ 1 giờ trước đến 12 giờ sau giờ bắt đầu ca.");
+    await all("UPDATE volunteer_bookings SET checked_in_at=? WHERE code=?",new Date(now).toISOString(),code);
+    return {booking:(await volunteerBooking(code))!,duplicate:false};
+  });
+}
+
+export function recordDelivery(role:Role,slug:string,input:{needId:number;quantity:number;title:string;day:string;updateId?:number},key?:string) {
+  return writeOnce("delivery",key,[slug,input.needId,input.quantity,input.title,input.day,input.updateId||null],async()=>{
+    const c=await campaign(slug);
+    if(!c||c.status==="draft"||(role!=="admin"&&c.owner!==role)) throw new RuleError("Chỉ ghi bàn giao cho chiến dịch đã công bố mà bạn quản lý.");
+    const need=(await needs(slug)).find(item=>item.id===input.needId);
+    if(!need) throw new RuleError("Hiện vật không thuộc chiến dịch này.");
+    if(!Number.isInteger(input.quantity)||input.quantity<1||input.quantity>need.received-(need.delivered??0)) throw new RuleError("Số bàn giao vượt số đã nhận còn lại hoặc không hợp lệ.");
+    if(!validDay(input.day)||input.day>vnToday()) throw new RuleError("Chọn ngày bàn giao đã diễn ra theo giờ Việt Nam.");
+    if(input.updateId&&!await get("SELECT id FROM updates WHERE id=? AND slug=?",input.updateId,slug)) throw new RuleError("Bài cập nhật không thuộc chiến dịch này.");
+    await all("INSERT INTO goods_deliveries(need_id,quantity,title,delivery_day,update_id) VALUES(?,?,?,?,?)",need.id,input.quantity,input.title,input.day,input.updateId||null);
+    return {reference:"saved",value:undefined};
+  },async()=>undefined);
 }
 
 export function recordExpense(role:Role,slug:string,input:{title:string;amount:number;evidence:string},photo?:Uint8Array,key?:string) {
@@ -367,6 +432,14 @@ export function manage(role: Role, slug: string, action: string, input: Record<s
     } else if (action === "need") {
       if (c.status === "closed") throw new RuleError("Chiến dịch đã đóng.");
       await all("INSERT INTO needs(slug,name,unit,target,handoff,topic) VALUES(?,?,?,?,?,?)",slug,input.name,input.unit,input.target,input.handoff,input.topic);
+    } else if(action==="savePoint") {
+      if(c.status==="closed") throw new RuleError("Chiến dịch đã đóng.");
+      const item=await get("SELECT id FROM needs WHERE id=? AND slug=?",input.needId,slug);
+      if(!item||input.publishPoint!=="yes") throw new RuleError("Chọn đúng hiện vật và xác nhận hướng dẫn được phép công khai.");
+      await all(`INSERT INTO handoff_points(need_id,name,address,hours,map_enabled) VALUES(?,?,?,?,?)
+        ON CONFLICT(need_id) DO UPDATE SET name=excluded.name,address=excluded.address,hours=excluded.hours,map_enabled=excluded.map_enabled,revision=handoff_points.revision+1
+        WHERE handoff_points.name<>excluded.name OR handoff_points.address<>excluded.address OR handoff_points.hours<>excluded.hours OR handoff_points.map_enabled<>excluded.map_enabled`,
+        input.needId,input.pointName,input.address,input.hours,input.mapEnabled==="yes"?1:0);
     } else if (action === "update") {
       const post = (await get<{id:number}>("INSERT INTO updates(slug,title,body,image) VALUES(?,?,?,?) RETURNING id",slug,input.title,input.body,photo ? "" : input.image))!;
       if (photo) await all("INSERT INTO update_photos VALUES(?,?)",post.id,photo);

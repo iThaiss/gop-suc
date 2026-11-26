@@ -1,4 +1,4 @@
-import type { Campaign, Need, VolunteerShift } from "./domain.ts";
+import { MAX_DEMO_CASH, MIN_DEMO_CASH, money, type Campaign, type Need, type VolunteerShift } from "./domain.ts";
 import { classify, normalize, quantityIntent, rangeQuantityUnit, unitGroup } from "./match.ts";
 
 export const giveModes=["goods","volunteer","cash"] as const;
@@ -39,13 +39,22 @@ function contains(haystack:string,needle:string) {
 }
 
 function moneyIntent(text:string) {
-  const values=[...text.matchAll(/(?<![\d.,-])([1-9]\d{0,8}(?:[.,]\d{1,3})?)\s*(k|nghin|ngan|canh|trieu|vnd|dong|₫|đ)(?![a-z])/g)];
-  if(values.length!==1 || /\d\s*(?:[-–]|den|toi)\s*\d/.test(text)) return null;
+  const values=[...text.matchAll(/(?<![\d.,-])(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d{1,3})?)\s*(k|nghin|ngan|canh|trieu|ty|ti|vnd|dong|₫|d)(?![a-z])/g)];
+  if(!values.length) return {present:false,amount:null,issue:null};
+  if(values.length!==1 || /\d\s*(?:[-–—−]|den|toi)\s*\d/.test(text)) return {present:true,amount:null,issue:null};
   const [,digits,unit]=values[0];
-  const multiplier=unit==="trieu"?1_000_000:["k","nghin","ngan","canh"].includes(unit)?1000:1;
-  const resolved=multiplier===1&&/^\d+[.,]\d{3}$/.test(digits)?digits.replace(/[.,]/g,""):digits.replace(",",".");
-  const amount=Number(resolved)*multiplier;
-  return Number.isInteger(amount)&&amount>=1000&&amount<=1_000_000_000?amount:null;
+  const multiplier=unit==="ti"||unit==="ty"?1_000_000_000:unit==="trieu"?1_000_000:["k","nghin","ngan","canh"].includes(unit)?1000:1;
+  const resolved=/^\d{1,3}(?:[.,]\d{3}){2,}$/.test(digits)||(multiplier===1&&/^\d{1,3}[.,]\d{3}$/.test(digits))?digits.replace(/[.,]/g,""):digits.replace(",",".");
+  const value=Number(resolved)*multiplier;
+  const issue=value>MAX_DEMO_CASH?"over":value<MIN_DEMO_CASH?"under":null;
+  return {present:true,amount:!issue&&Number.isSafeInteger(value)?value:null,issue};
+}
+
+function intentChunks(plain:string) {
+  return plain.split(/(?<!\d),|,(?!\d)|[;!?]|\b(?:va|hoac|nhung|con minh)\b/).map(x=>x.trim()).filter(Boolean);
+}
+export function demoCashAmountIssue(query:string) {
+  return intentChunks(normalize(query)).filter(chunk=>!absent.test(chunk)).map(moneyIntent).find(item=>item.issue)?.issue??null;
 }
 
 export function validDay(value:string) {
@@ -68,13 +77,18 @@ function exactDay(text:string, now:number) {
 
 export function parseAssist(query:string, locations:string[]=[], now=Date.now()): {filters:AssistFilters;notes:string[];needsTime:boolean} {
   const plain=normalize(query).replace(/\s+/g," ").trim();
-  const chunks=plain.split(/(?<!\d),|,(?!\d)|[;!?]|\b(?:va|hoac|nhung|con minh)\b/).map(x=>x.trim()).filter(Boolean);
+  const chunks=intentChunks(plain);
   const eligible=chunks.filter(x=>!absent.test(x));
   const text=eligible.join(" ; ");
   const items:AssistFilters["items"]=[];
   const notes:string[]=[];
   const clashes=new Set<string>();
-  const explicitMoney=eligible.some(x=>/\b(chuyen khoan|gop tien|ung ho tien|gop quy|kinh phi)\b/.test(x)||moneyIntent(x)!==null);
+  const cash=eligible.map(moneyIntent);
+  const cashIssue=cash.find(candidate=>candidate.issue)?.issue;
+  const explicitMoney=cash.some(item=>item.present)||eligible.some(x=>/\b(chuyen khoan|gop tien|ung ho tien|gop quy|kinh phi)\b/.test(x));
+  if(cashIssue) notes.push(cashIssue==="over"
+    ? `Số tiền bạn nhập vượt mức tối đa ${money(MAX_DEMO_CASH)} mỗi phiếu mô phỏng. Bạn vẫn có thể xem chiến dịch và chọn số tiền khác.`
+    : `Số tiền tối thiểu là ${money(MIN_DEMO_CASH)} mỗi phiếu mô phỏng. Bạn vẫn có thể xem chiến dịch và chọn số tiền khác.`);
   const volunteer=eligible.some(volunteerClause);
   for(const [index,chunk] of eligible.entries()) {
     const strongest=classify(chunk)[0];
@@ -117,8 +131,8 @@ export function parseAssist(query:string, locations:string[]=[], now=Date.now())
   if(items.length) modes.push("goods");
   if(volunteer) modes.push("volunteer");
   if(explicitMoney) modes.push("cash");
-  const amounts=eligible.map(moneyIntent).filter((value):value is number=>value!==null);
-  return {filters:{modes,location:(named??unknown??"").slice(0,60),day:needsTime||date.date?"any":dayHits[0]??"any",date:needsTime?"":date.date,part:!needsTime&&partHits.length===1?partHits[0]:"any",role:volunteerRoles.find(job=>job.expr.test(schedule))?.label??"",items:items.slice(0,4),money:amounts.length===1?amounts[0]:null},notes,needsTime};
+  const amounts=cash.flatMap(item=>item.amount===null?[]:[item.amount]);
+  return {filters:{modes,location:(named??unknown??"").slice(0,60),day:needsTime||date.date?"any":dayHits[0]??"any",date:needsTime?"":date.date,part:!needsTime&&partHits.length===1?partHits[0]:"any",role:volunteerRoles.find(job=>job.expr.test(schedule))?.label??"",items:items.slice(0,4),money:!cashIssue&&amounts.length===1?amounts[0]:null},notes,needsTime};
 }
 
 const weekday: AssistFilters["day"][]=["sun","mon","tue","wed","thu","fri","sat"];
@@ -149,7 +163,7 @@ export function assistMatches(filters:AssistFilters, campaigns:Campaign[], needs
     // A requested unit is a constraint; never turn, for example, 15 notebooks into 15 kits.
     if(!unitMatches) return [];
     const requested=selected.quantity&&selected.unit?selected.quantity:null;
-    return [{id:need.id,topic:selected.topic,name:need.name,unit:need.unit,handoff:need.handoff,available,requested,suggested:requested?Math.min(requested,available):null,campaign:expose(campaign)}];
+    return [{id:need.id,topic:selected.topic,name:need.name,unit:need.unit,handoff:need.point_name&&need.point_hours?`${need.point_name} · ${need.point_hours}`:need.handoff,available,requested,suggested:requested?Math.min(requested,available):null,campaign:expose(campaign)}];
   }).sort((a,b)=>Number(b.requested!==null&&b.suggested===b.requested)-Number(a.requested!==null&&a.suggested===a.requested)||b.available-a.available):[];
   // Keep room for at least one result per requested topic before filling the list.
   const bestByTopic=new Map<GoodsTopic,(typeof goods)[number]>();

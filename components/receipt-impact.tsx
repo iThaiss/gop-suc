@@ -21,7 +21,7 @@ export function ReceiptImpact({impact}: {impact:CampaignImpact}) {
       {impact.updates.length ? <ul>{impact.updates.map(post=><li key={post.id}>
         <Link href={`${path}/cap-nhat/${post.id}`}><span>{post.title}</span><small>{updateDate(post.created)}</small></Link>
       </li>)}</ul> : <p>Ban tổ chức chưa đăng cập nhật.</p>}
-      <Link className="button outline" href={path}>Xem chiến dịch <ArrowUpRight size={16} aria-hidden="true"/></Link>
+      <Link className="button outline" href={`${path}/ket-qua`}>Xem kết quả chiến dịch <ArrowUpRight size={16} aria-hidden="true"/></Link>
     </div>
   </section>;
 }

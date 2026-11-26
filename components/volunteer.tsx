@@ -4,14 +4,14 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { CalendarDays, MapPin, X } from "lucide-react";
-import { api } from "./client";
+import { api, Share } from "./client";
 import { PrivateReceiptLink } from "./private-receipt-link";
 import { CalendarLink } from "./calendar-link";
 import { ReceiptCodeActions } from "./saved-receipts";
 import { requestAttempt, type Attempt } from "../lib/retry";
-import { vietnamTime, type VolunteerBooking, type VolunteerShift } from "../lib/domain";
+import { shiftSharePath, vietnamTime, type VolunteerBooking, type VolunteerShift } from "../lib/domain";
 
-export function VolunteerShifts({items,open,initialShift}: {items:VolunteerShift[];open:boolean;initialShift?:number}) {
+export function VolunteerShifts({items,open,initialShift,sharedShift,now}: {items:VolunteerShift[];open:boolean;initialShift?:number;sharedShift?:number;now:number}) {
   const dialog=useRef<HTMLDialogElement>(null);
   const titleId=useId();
   const router=useRouter();
@@ -27,9 +27,9 @@ export function VolunteerShifts({items,open,initialShift}: {items:VolunteerShift
     if(initialShift===undefined||initialShift===opened.current) return;
     opened.current=initialShift;
     const match=items.find(item=>item.id===initialShift);
-    if(!open||!match||match.reserved>=match.capacity) {setStale(true);return;}
+    if(!open||!match||match.reserved>=match.capacity||Date.parse(match.startsAt)<=now) {setStale(true);return;}
     setStale(false);setSelected(match);setBooking(undefined);setActionToken("");setError("");dialog.current?.showModal();
-  },[initialShift,items,open]);
+  },[initialShift,items,open,now]);
   async function book() {
     if (!selected || busy) return;
     setBusy(true);
@@ -52,15 +52,19 @@ export function VolunteerShifts({items,open,initialShift}: {items:VolunteerShift
   return <section className="panel" id="tinh-nguyen">
     <div className="shift-heading"><h2>Góp thời gian</h2><Link href="/lich-tinh-nguyen">Xem lịch chung</Link></div>
     {stale&&<p>Ca được gợi ý không còn nhận đăng ký. Bạn có thể chọn một ca khác nếu còn chỗ.</p>}
+    {sharedShift!==undefined&&!items.some(shift=>shift.id===sharedShift)&&<p className="assistant-note">Không tìm thấy ca trong liên kết đã chia sẻ. Hãy xem lịch chung.</p>}
     <div className="volunteer-list">
       {items.map(shift=>{
         const remaining=shift.capacity-shift.reserved;
-        return <article className="shift-card" key={shift.id}>
+        const upcoming=Date.parse(shift.startsAt)>now;
+        const available=open&&upcoming&&remaining>0;
+        return <article className="shift-card" key={shift.id} id={`ca-${shift.id}`}>
           <h3>{shift.title}</h3>
           <p><CalendarDays size={17}/><time dateTime={shift.startsAt}>{vietnamTime(shift.startsAt)}</time></p>
           <p><MapPin size={17}/>{shift.location}</p>
-          <div className="shift-actions"><span>{open ? remaining>0 ? `Còn ${remaining}/${shift.capacity} chỗ` : "Đã đủ người" : "Đã ngừng đăng ký"}</span>
-            {open && remaining>0 && <button type="button" className="button outline" onClick={()=>{
+          <div className="shift-actions"><span>{!upcoming?"Ca đã bắt đầu":open ? remaining>0 ? `Còn ${remaining}/${shift.capacity} chỗ` : "Đã đủ người" : "Đã ngừng đăng ký"}</span>
+            {available&&<Share path={shiftSharePath(shift.slug,shift.id)} title={shift.title} label="Chia sẻ ca"/>}
+            {available && <button type="button" className="button outline" onClick={()=>{
               if (busy) return;
               setSelected(shift);setBooking(undefined);setActionToken("");setError("");dialog.current?.showModal();
             }}>Chọn ca</button>}
