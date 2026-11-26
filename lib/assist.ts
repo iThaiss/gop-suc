@@ -1,5 +1,5 @@
 import type { Campaign, Need, VolunteerShift } from "./domain.ts";
-import { classify, normalize, quantityIntent, unitGroup } from "./match.ts";
+import { classify, normalize, quantityIntent, rangeQuantityUnit, unitGroup } from "./match.ts";
 
 export const giveModes=["goods","volunteer","cash"] as const;
 export const goodsTopics=["learning","cleaning","food","blankets"] as const;
@@ -19,6 +19,10 @@ type AssistGap={mode:GiveMode;topic?:GoodsTopic;reason:"no-item"|"unit"|"unavail
 export const emptyAssistFilters:AssistFilters={modes:[],location:"",day:"any",date:"",part:"any",role:"",items:[],money:null};
 const places=["Đà Nẵng","Quảng Nam","Huế","Hà Nội","Cần Thơ","Hồ Chí Minh","Sài Gòn","Quảng Trị","Quảng Ngãi","Hải Phòng","Cầu Giấy"];
 const volunteerWords=/\b(tinh nguyen|toi ranh|minh ranh|minh co the phu|di phu|phu bep|phat com|dong goi|ho tro truc tiep|gop thoi gian|ca nao|ca nao con|ca tinh nguyen)\b/;
+const volunteerClause=(text:string)=>volunteerWords.test(text)||/\b(ranh|phu)\s+(sang|chieu|toi|thu|chu nhat|cuoi tuan|ngay|hom|vao)\b/.test(text);
+const delivery=/\b(mang|giao|gui|dem|chuyen|ban giao)\s+(do|hang|hien vat|\d+\s*(?:bo|kg|ky|can|chiec|cai|quyen|cuon))\b/;
+const owned=/\b(co|dang co|con)\s+[1-9]\d*\s*[a-z]/;
+const reduced=/^(?:(?:minh|toi|em) )?chi (?:co the )?(?:gop|tang|gui|mang)(?: duoc)?\s+([1-9]\d{0,5})\s*([a-z]+)\b(.*)$/;
 const volunteerRoles=[{expr:/\b(phu bep|nau bep|nau an)\b/,label:"bếp"},{expr:/\bphat com\b/,label:"phát cơm"},{expr:/\bdong goi\b/,label:"đóng gói"}];
 const absent=/\b(khong co|khong muon|khong the|khong ranh|chua co|khong gop|khong gui|khong chuyen)\b/;
 const ambiguousTime=/\b(tuan sau|ngay kia|tuan toi|thang sau|\d+ gio)\b|\b\d{1,2}[:h]\d{0,2}\b/;
@@ -71,26 +75,42 @@ export function parseAssist(query:string, locations:string[]=[], now=Date.now())
   const notes:string[]=[];
   const clashes=new Set<string>();
   const explicitMoney=eligible.some(x=>/\b(chuyen khoan|gop tien|ung ho tien|gop quy|kinh phi)\b/.test(x)||moneyIntent(x)!==null);
-  const volunteer=volunteerWords.test(text)||/\b(ranh|phu)\s+(sang|chieu|toi|thu|chu nhat|cuoi tuan|ngay|hom|vao)\b/.test(text);
-  for(const chunk of eligible) {
+  const volunteer=eligible.some(volunteerClause);
+  for(const [index,chunk] of eligible.entries()) {
     const strongest=classify(chunk)[0];
+    const rangeUnit=rangeQuantityUnit(chunk);
+    const cap=reduced.exec(chunk);
+    const previous=items[0];
+    if(cap && rangeUnit===undefined && items.length===1 && previous.quantity!==null && !clashes.has(previous.topic) && owned.test(eligible[index-1]??"")) {
+      const unit=unitGroup(cap[2]);
+      const continuation=cap[3].trim();
+      const implicit=!continuation||/^(?:o|tai|vao|sang|chieu|chu nhat|thu)\b/.test(continuation);
+      if(unit&&unitMap[unit]===previous.unit&&(implicit||strongest?.id===previous.topic)) {
+        const amount=Number(cap[1]);
+        if(amount<=previous.quantity) previous.quantity=amount;
+        else {previous.quantity=null;notes.push("Số muốn góp lớn hơn số hiện có. Hãy kiểm tra lại số lượng.");}
+        continue;
+      }
+    }
     if(!strongest||strongest.id==="money"||strongest.score<0.28) continue;
     if (/\b(may tinh|piano|dien thoai|tivi|tu lanh|xe dap)\b/.test(chunk) && !quantityIntent(chunk)) continue;
     const parsed=quantityIntent(chunk);
-    const next={topic:strongest.id,quantity:parsed?.topic===strongest.id?parsed.amount:null,unit:parsed?.topic===strongest.id?unitMap[parsed.unit??""]??"":""} as AssistFilters["items"][number];
-    const previous=items.find(item=>item.topic===next.topic);
-    if(!previous) items.push(next);
-    else if(previous.quantity!==null&&next.quantity!==null) {previous.quantity=null;previous.unit="";clashes.add(next.topic);}
-    else if(next.quantity!==null&&!clashes.has(next.topic)) Object.assign(previous,next);
+    const next={topic:strongest.id,quantity:parsed?.topic===strongest.id?parsed.amount:null,unit:unitMap[rangeUnit??(parsed?.topic===strongest.id?parsed.unit??"":"")]??""} as AssistFilters["items"][number];
+    const same=items.find(item=>item.topic===next.topic);
+    if(!same) items.push(next);
+    else if(rangeUnit!==undefined) {same.quantity=null;if(same.unit!==next.unit) same.unit="";}
+    else if(same.quantity!==null&&next.quantity!==null) {same.quantity=null;same.unit="";clashes.add(next.topic);}
+    else if(next.quantity!==null&&!clashes.has(next.topic)) Object.assign(same,next);
+    if(rangeUnit!==undefined) clashes.add(next.topic);
   }
-  if(clashes.size) notes.push("Có nhiều số lượng cho cùng một nhóm. Bạn có thể điền lại số muốn góp.");
-  if(items.some(item=>item.quantity===null)&&/\d\s*(?:[-–]|den)\s*\d/.test(text)) notes.push("Chưa điền số lượng vì bạn đưa ra một khoảng.");
+  if(clashes.size) notes.push("Chưa chốt số lượng vì có một khoảng hoặc nhiều số cho cùng một nhóm. Bạn có thể điền lại số muốn góp.");
   const named=[...new Set([...locations,...places])].filter(place=>contains(text,place)).sort((a,b)=>b.length-a.length)[0];
   const unknown = text.match(/\b(?:o|tai|khu vuc|gan)\s+([a-z][a-z0-9 ]{1,58}?)(?=\s+(?:muon|co|de|can|gop|gui|tang|ranh|phu|vao|sang|chieu|toi|thu|cn|chu nhat|cuoi tuan)\b|\s*;|$)/)?.[1]?.trim();
-  const dayHits=Object.entries(dayWords).filter(([,expr])=>expr.test(text)).map(([day])=>day as AssistFilters["day"]);
-  const partHits=Object.entries(directPart).filter(([,expr])=>expr.test(text)).map(([part])=>part as AssistFilters["part"]);
-  const date=exactDay(text,now);
-  const needsTime=volunteer&&(date.unclear||ambiguousTime.test(text)||(!date.date&&dayHits.length>1)||partHits.length>1);
+  const schedule=volunteer?eligible.filter(chunk=>volunteerClause(chunk)||!delivery.test(chunk)).join(" ; "):"";
+  const dayHits=Object.entries(dayWords).filter(([,expr])=>expr.test(schedule)).map(([day])=>day as AssistFilters["day"]);
+  const partHits=Object.entries(directPart).filter(([,expr])=>expr.test(schedule)).map(([part])=>part as AssistFilters["part"]);
+  const date=exactDay(schedule,now);
+  const needsTime=volunteer&&(date.unclear||ambiguousTime.test(schedule)||(!date.date&&dayHits.length>1)||partHits.length>1);
   if(needsTime) notes.push("Hãy chọn một ngày hoặc buổi cụ thể trước khi tìm ca tình nguyện.");
   if(absent.test(plain)&&!eligible.length) notes.push("Bạn chưa chọn cách muốn góp. Có thể chọn ở bên dưới.");
   const modes:AssistFilters["modes"]=[];
@@ -98,7 +118,7 @@ export function parseAssist(query:string, locations:string[]=[], now=Date.now())
   if(volunteer) modes.push("volunteer");
   if(explicitMoney) modes.push("cash");
   const amounts=eligible.map(moneyIntent).filter((value):value is number=>value!==null);
-  return {filters:{modes,location:(named??unknown??"").slice(0,60),day:needsTime||date.date?"any":dayHits[0]??"any",date:date.date,part:partHits.length===1?partHits[0]:"any",role:volunteerRoles.find(job=>job.expr.test(text))?.label??"",items:items.slice(0,4),money:amounts.length===1?amounts[0]:null},notes,needsTime};
+  return {filters:{modes,location:(named??unknown??"").slice(0,60),day:needsTime||date.date?"any":dayHits[0]??"any",date:needsTime?"":date.date,part:!needsTime&&partHits.length===1?partHits[0]:"any",role:volunteerRoles.find(job=>job.expr.test(schedule))?.label??"",items:items.slice(0,4),money:amounts.length===1?amounts[0]:null},notes,needsTime};
 }
 
 const weekday: AssistFilters["day"][]=["sun","mon","tue","wed","thu","fri","sat"];

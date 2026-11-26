@@ -48,6 +48,36 @@ test("giải thích khi lịch mơ hồ, giữ ngày cụ thể theo giờ Việ
   assert.equal(validDay("2028-02-29"),true);
 });
 
+test("phân biệt số đang có và số thực sự muốn góp",()=>{
+  for(const text of ["Mình có 15 bộ dụng cụ học tập nhưng chỉ góp được 5 bộ", "Có 15 bộ dụng cụ học tập, mình chỉ góp 5 bộ dụng cụ học tập ở Quảng Nam"]) {
+    assert.deepEqual(parse(text).filters.items,[{topic:"learning",quantity:5,unit:"bộ"}]);
+  }
+  assert.equal(parse("Có 5 bộ dụng cụ học tập nhưng chỉ góp được 8 bộ").filters.items[0].quantity,null);
+  assert.equal(parse("Có 15 bộ dụng cụ học tập nhưng chỉ góp 5 chiếc chăn").filters.items[0].quantity,15);
+});
+
+test("khoảng số lượng không tự chốt đầu mút nhưng giữ nguyên đơn vị",()=>{
+  for(const text of ["Tặng 10–15 quyển vở", "Tặng 10 đến 15 quyển vở", "Tặng 10 quyển đến 15 quyển vở", "Có vở: 10 quyển–15"]) {
+    const {filters,notes}=parse(text);
+    assert.deepEqual(filters.items,[{topic:"learning",quantity:null,unit:"quyển"}],text);
+    assert.ok(notes.some(note=>note.includes("một khoảng")));
+  }
+  assert.equal(parse("Có 8 quyển vở và 10–15 quyển vở").filters.items[0].quantity,null);
+  assert.equal(parse("Có 10–15 quyển vở và 8 quyển vở").filters.items[0].quantity,null);
+});
+
+test("lịch giao đồ không đổi lịch tình nguyện và giờ chưa rõ đòi xác nhận",()=>{
+  const delivery=parse("Góp 5 bộ dụng cụ học tập và mang đồ tới Chủ nhật");
+  assert.deepEqual([delivery.filters.day,delivery.filters.part,delivery.filters.date],["any","any",""]);
+  const both=parse("Chủ nhật mình mang đồ, mình muốn tình nguyện chiều thứ Hai");
+  assert.deepEqual([both.filters.day,both.filters.part,both.needsTime],["mon","afternoon",false]);
+  const limited=parse("Có 15 bộ dụng cụ học tập nhưng chỉ mang 5 bộ vào Chủ nhật, mình muốn tình nguyện chiều thứ Hai");
+  assert.equal(limited.filters.items[0].quantity,5);
+  assert.deepEqual([limited.filters.day,limited.filters.part,limited.needsTime],["mon","afternoon",false]);
+  const unclear=parse("Tôi muốn tình nguyện sau 15h ngày 29/11");
+  assert.deepEqual([unclear.filters.date,unclear.filters.day,unclear.filters.part,unclear.needsTime],["","any","any",true]);
+});
+
 const campaign=(slug:string,location:string,status:Campaign["status"]="active"):Campaign=>({slug,title:slug,location,status,description:"",category:"Giáo dục",goal:100_000,received:20_000,spent:0,cover:"school",owner:"organizer"});
 const school=campaign("lop-hoc","Quảng Nam"), other=campaign("noi-khac","Đà Nẵng"), closed=campaign("da-dong","Quảng Nam","closed");
 const need=(c:Campaign,id:number,unit="bộ"):Need=>({id,slug:c.slug,name:"Dụng cụ học tập",unit,topic:"learning",handoff:"Điểm nhận",target:25,received:15,pledged:2});

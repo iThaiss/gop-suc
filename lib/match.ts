@@ -1,7 +1,7 @@
 import type { Need } from "./domain.ts";
 
 export const topics = [
-  { id: "learning", label: "Đồ dùng học tập", examples: ["bút thước vở học sinh", "sách cặp sách balo", "bộ dụng cụ học tập", "tập vở cho trường", "viết chì và tập"] },
+  { id: "learning", label: "Đồ dùng học tập", examples: ["bút thước vở học sinh", "sách cặp sách balo", "bộ dụng cụ học tập", "tập vở cho trường", "viết chì và tập", "quyển vở"] },
   { id: "cleaning", label: "Vật tư vệ sinh", examples: ["xà phòng khăn lau", "bột giặt nước rửa tay", "chổi cây lau nhà", "bộ vệ sinh lớp học", "nước tẩy rửa"] },
   { id: "food", label: "Thực phẩm", examples: ["gạo đóng túi", "mì gói dầu ăn", "gạo tẻ túi", "ký gạo", "kg gạo", "mua thực phẩm", "lương thực nấu cơm"] },
   { id: "blankets", label: "Chăn ấm", examples: ["chiếc chăn", "chăn sạch", "chăn mền", "mền sạch", "chăn bông", "chăn ấm mùa đông", "mền đắp"] },
@@ -41,15 +41,25 @@ export function unitGroup(unit: string) {
   return Object.entries(unitGroups).find(([, group]) => (group as readonly string[]).includes(token))?.[0];
 }
 
+const unitWords=Object.values(unitGroups).flat().join("|");
+const unitRange=new RegExp(`(?<![\\d.,])\\d+\\s*(?:(${unitWords})\\b\\s*)?(?:[-–—−]|\\bden\\b|\\btoi\\b)\\s*\\d+(?![\\d.,])(?:\\s*(${unitWords})\\b)?`,"g");
+export function rangeQuantityUnit(query:string) {
+  const range=[...normalize(query).matchAll(unitRange)].find(match=>match[1]||match[2]);
+  if(!range) return undefined;
+  const lower=range[1]?unitGroup(range[1]):undefined;
+  const upper=range[2]?unitGroup(range[2]):undefined;
+  return lower&&upper&&lower!==upper ? "" : upper??lower;
+}
+
 export function quantityIntent(query: string) {
   const plain = normalize(query);
-  const units = Object.values(unitGroups).flat().join("|");
-  const quantities = [...plain.matchAll(new RegExp(`(?<![\\d.,])([1-9]\\d{0,4})\\s*(${units})\\b`, "g"))];
+  if(rangeQuantityUnit(plain)!==undefined) return undefined;
+  const quantities = [...plain.matchAll(new RegExp(`(?<![\\d.,])([1-9]\\d{0,5})\\s*(${unitWords})\\b`, "g"))];
   if (quantities.length !== 1) return undefined;
   const [quantity] = quantities;
   // Find the type beside the quantity. Exclude the unrelated part of a mixed request.
   const offset = quantity.index;
-  if (/[−–-]\s*$/.test(plain.slice(0,offset))) return undefined;
+  if (Number(quantity[1])>100_000||/[−–—-]\s*$/.test(plain.slice(0,offset))) return undefined;
   const before = plain.slice(0,offset).split(/[,;]|\bva\b/).at(-1) ?? "";
   const after = plain.slice(offset+quantity[0].length).split(/[,;]|\bva\b/)[0];
   const [topic] = classify(before + " " + after);
