@@ -7,6 +7,7 @@ import { Give, GiveActions, GiveNeedButton, Share } from "../../../components/cl
 import { VolunteerShifts } from "../../../components/volunteer";
 import { campaign, expenses, needs, publicGifts, updates, volunteerShifts } from "../../../lib/db";
 import { expensePhotoPath, money, picture, updateDate, updatePicture } from "../../../lib/domain";
+import { regionForLocation } from "../../../lib/campaign-map";
 
 export const dynamic = "force-dynamic";
 type Props={params:Promise<{slug:string}>;searchParams:Promise<{mon?:string;soLuong?:string;gop?:string;soTien?:string;ca?:string}>};
@@ -25,6 +26,7 @@ export default async function CampaignPage({params,searchParams}:Props) {
   const [items,posts,bills,gifts,allShifts]=await Promise.all([needs(c.slug),updates(c.slug),expenses(c.slug),publicGifts(c.slug),volunteerShifts(c.slug)]);
   const shifts=allShifts.filter(shift=>Date.parse(shift.startsAt)>Date.now());
   const percent=Math.min(100,Math.floor(c.received/c.goal*100));
+  const region=regionForLocation(c.location);
   return <Give campaign={{slug:c.slug,title:c.title,status:c.status}} needs={items.map(item=>({...item}))}
     initialCash={initialCash}
     initialNeed={typeof mon==="string" && /^[1-9]\d{0,14}$/.test(mon) ? Number(mon) : undefined}
@@ -32,7 +34,7 @@ export default async function CampaignPage({params,searchParams}:Props) {
     <div className="shell detail"><Link href="/#chien-dich" className="back">Tất cả chiến dịch</Link>
     <div className="detail-hero">
       <div className="detail-photo"><Image src={picture(c.cover)} alt="Ảnh minh họa chiến dịch" fill sizes="(max-width: 880px) 100vw, 58vw" preload/></div>
-      <section className="detail-summary" id="gop"><div className="meta"><span>{c.category}</span><span><MapPin size={15}/>{c.location}</span></div>
+      <section className="detail-summary" id="gop"><div className="meta"><span>{c.category}</span>{region?<Link className="campaign-location-link" href={`/?kieu=ban-do&vung=${region.id}#chien-dich`}><MapPin size={15} aria-hidden="true"/>{c.location} · Xem bản đồ</Link>:<span><MapPin size={15} aria-hidden="true"/>{c.location}</span>}</div>
         <h1>{c.title}</h1><p>{c.description}</p>
         <div className="funded"><strong>{money(c.received)}</strong><span>đã góp / {money(c.goal)}</span></div>
         <div className="detail-progress"><progress aria-label="Tiến độ tiền đã nhận" value={Math.min(c.received,c.goal)} max={c.goal}/><b>{percent}%</b></div>

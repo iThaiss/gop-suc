@@ -1,4 +1,43 @@
 :root{--cream:#f5f7f1;--white:#fff;--ink:#182a22;--muted:#4c6053;--forest:#174b37;--sage:#e4eddf;--yellow:#d8f18d;--line:#d9e2d5}
+.discovery-toolbar{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between;margin:12px 0 20px}
+.discovery-toolbar .discovery-filters{margin:0}
+.discovery-view{display:inline-flex;gap:3px;padding:3px;background:var(--sage);border:1px solid var(--line);border-radius:14px}
+.discovery-view a{display:flex;gap:6px;align-items:center;text-decoration:none;font-size:.9rem;font-weight:800;padding:7px 10px;min-height:44px;border-radius:10px}
+.discovery-view a[aria-current]{background:var(--white);box-shadow:0 1px 3px #18392d28}
+.campaign-location-link{display:inline-flex;align-items:center;gap:4px;min-height:44px;font-weight:750}
+.campaign-map{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(270px,1fr);gap:0;border:1px solid var(--line);border-radius:22px;background:var(--white);overflow:hidden}
+.map-canvas{position:relative;width:100%;min-width:0;min-height:330px;background:#cde5e4;isolation:isolate}
+.map-surface{position:absolute;inset:0;overflow:hidden;touch-action:pan-y;user-select:none}
+.map-surface[data-zoom]:not([data-zoom="1"]){cursor:grab}.map-surface[data-zoom]:not([data-zoom="1"]):active{cursor:grabbing}
+.map-surface:focus-visible{outline-offset:-4px}
+.map-surface>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.map-water-label{font-size:16px;font-weight:800;letter-spacing:.19em;opacity:.72}
+.map-pin{position:absolute;display:grid;justify-items:center;transform:translate(-50%,-22px);border:0;background:none;color:var(--forest);padding:0;gap:3px;z-index:1}
+.map-pin[aria-pressed="true"],.map-pin:focus-visible{z-index:2}
+.map-pin-point{display:grid;place-items:center;width:44px;height:44px;border-radius:50% 50% 50% 33%;background:var(--forest);color:var(--white);border:2px solid var(--white);box-shadow:0 3px 8px #174b3752;transition:background .18s,transform .18s}
+.map-pin:hover .map-pin-point,.map-pin:focus-visible .map-pin-point{transform:translateY(-2px)}
+.map-pin-name{font-size:.75rem;font-weight:850;line-height:1.3;padding:3px 6px;border-radius:6px;background:#fffffff5;white-space:nowrap}
+.map-pin[aria-pressed="true"] .map-pin-point{background:var(--yellow);color:var(--forest);box-shadow:0 0 0 3px var(--forest),0 3px 8px #174b3752}
+.map-controls{position:absolute;inset:9px 9px auto auto;z-index:3;display:grid;gap:4px}
+.map-controls button{display:grid;place-items:center;width:44px;height:44px;background:var(--white);color:var(--forest);border:1px solid var(--line);border-radius:10px;box-shadow:0 2px 6px #174b371f}
+.map-caption{position:absolute;bottom:5px;right:6px;font-size:.67rem;background:#fffE;color:var(--forest);border-radius:4px;padding:2px 5px}
+.map-side{display:grid;gap:10px;align-content:start;padding:clamp(12px,2.3vw,23px);min-width:0}
+.map-side h3{font-size:clamp(1.32rem,2.4vw,1.92rem);margin:5px 0}
+.map-side p,.campaign-map-empty p{font-size:.9rem}
+.map-kicker{display:inline-flex;gap:5px;align-items:center;color:var(--forest);font-size:.75rem;font-weight:850}
+.map-regions{display:flex;flex-wrap:wrap;gap:5px}
+.map-regions button{border:1px solid var(--line);border-radius:9px;padding:5px 9px;min-height:44px;color:var(--forest);background:var(--white);font-size:.84rem;font-weight:750}
+.map-regions button[aria-pressed="true"]{border-color:var(--forest);background:var(--forest);color:var(--white)}
+.map-result-status{font-weight:750}
+.map-campaign-links{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+.map-campaign-links a{display:flex;justify-content:space-between;align-items:center;gap:8px;text-decoration:none;min-height:50px;border:1px solid var(--line);padding:8px 11px;border-radius:10px;color:var(--forest);overflow-wrap:anywhere}
+.map-campaign-links a:hover{background:var(--sage)}
+.map-campaign-links a span{display:grid;line-height:1.3}
+.map-campaign-links small{color:var(--muted);font-size:.75rem}
+.map-campaign-links svg{flex-shrink:0}
+.map-unmapped summary{font-size:.87rem;font-weight:750;cursor:pointer;color:var(--forest)}
+.map-unmapped ul,.campaign-map-empty ul{margin-top:8px}
+@media(max-width:740px){.campaign-map{grid-template-columns:minmax(0,1fr)}.map-canvas{min-height:245px;aspect-ratio:700/480}.map-side{border-top:1px solid var(--line)}}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;scroll-padding-top:90px}
 body{margin:0;background:var(--cream);color:var(--ink);font:16px/1.55 "Manrope Variable","Segoe UI",Arial,sans-serif}
