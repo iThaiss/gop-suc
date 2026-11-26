@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { CalendarDays, MapPin, X } from "lucide-react";
 import { api } from "./client";
 import { PrivateReceiptLink } from "./private-receipt-link";
@@ -49,7 +50,7 @@ export function VolunteerShifts({items,open,initialShift}: {items:VolunteerShift
     }
   }
   return <section className="panel" id="tinh-nguyen">
-    <h2>Góp thời gian</h2>
+    <div className="shift-heading"><h2>Góp thời gian</h2><Link href="/lich-tinh-nguyen">Xem lịch chung</Link></div>
     {stale&&<p>Ca được gợi ý không còn nhận đăng ký. Bạn có thể chọn một ca khác nếu còn chỗ.</p>}
     <div className="volunteer-list">
       {items.map(shift=>{

@@ -308,9 +308,13 @@ test("lưu quản trị, tra cứu và quyền thao tác riêng qua HTTP", { tim
   assert.deepEqual(noSeats.volunteer,[]);
   assert.deepEqual(noSeats.gaps.find(gap=>gap.mode==="volunteer")?.alternatives,[]);
   const discoveryPage=origin+"/?cach=tinh-nguyen&vung=quang-nam";
+  const agendaPage=origin+"/lich-tinh-nguyen?vung=quang-nam";
   const fullView=await fetch(discoveryPage);
   assert.equal(fullView.status,200);
   assert.equal((await fullView.text()).includes("class=\"card-content\""),false);
+  const fullAgenda=await fetch(agendaPage);
+  assert.equal(fullAgenda.status,200);
+  assert.equal((await fullAgenda.text()).includes("Chưa có ca phù hợp"),true);
   const cancelled=await post({action:"cancelVolunteer",code:volunteer.code,actionToken:volunteerToken});
   assert.equal(cancelled.status,200);
   assert.equal((await cancelled.json()).booking.status,"cancelled");
@@ -319,6 +323,11 @@ test("lưu quản trị, tra cứu và quyền thao tác riêng qua HTTP", { tim
   const reopenedView=await fetch(discoveryPage);
   assert.equal(reopenedView.status,200);
   assert.equal((await reopenedView.text()).includes("còn 1 chỗ"),true);
+  const reopenedAgenda=await fetch(agendaPage);
+  assert.equal(reopenedAgenda.status,200);
+  const agendaHtml=await reopenedAgenda.text();
+  assert.equal(agendaHtml.includes('aria-label="Chọn ca Đóng gói đồ dùng học tập"'),true);
+  assert.equal(agendaHtml.includes("Ca chưa công bố"),false);
 
   assert.equal((await post({ action: "close", slug }, admin)).status, 200);
   const closedCampaign = await fetch(path);

@@ -12,6 +12,7 @@ const regions=[
 ] as const;
 
 export type MapRegionId=(typeof regions)[number]["id"];
+export const mapRegionOptions=regions.map(({id,name})=>({id,name}));
 export type MapCampaign=Pick<Campaign,"slug"|"title"|"location"|"category"|"status">;
 export type MapView={zoom:number;x:number;y:number};
 const normalize=(text:string)=>text.toLowerCase().normalize("NFD").replace(/\p{M}/gu,"").replace(/đ/g,"d").replace(/[^a-z0-9]+/g," ").trim();

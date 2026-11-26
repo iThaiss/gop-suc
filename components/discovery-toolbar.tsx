@@ -6,6 +6,7 @@ import { CalendarDays, Heart, List, Map as MapIcon, Package, Search, X } from "l
 import { mapRegionId, mapRegionName } from "../lib/campaign-map";
 import { discoveryHref, discoveryLabels, discoveryModes, type DiscoveryMode } from "../lib/discovery";
 import { categories } from "../lib/domain";
+import { agendaHref } from "../lib/volunteer-agenda";
 
 const modeIcons={all:null,tien:Heart,"hien-vat":Package,"tinh-nguyen":CalendarDays};
 
@@ -37,6 +38,7 @@ export function DiscoveryToolbar({category,query,map,mode}: {category:string;que
         return <Link key={option} href={discoveryHref({...base,mode:option})} aria-current={mode===option?"true":undefined}>{Icon&&<Icon size={16} aria-hidden="true"/>}{discoveryLabels[option]}</Link>
       })}</nav>
       {region&&<Link className="discovery-region-clear" href={discoveryHref({...base,region:undefined})} aria-label={`Bỏ lọc khu vực ${mapRegionName(region)}`}><X size={15} aria-hidden="true"/>{mapRegionName(region)}</Link>}
+      {mode==="tinh-nguyen"&&<Link className="discovery-calendar-link" href={agendaHref(region)}><CalendarDays size={17} aria-hidden="true"/> Lịch theo ngày</Link>}
     </div>
   </>;
 }

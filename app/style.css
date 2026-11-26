@@ -7,6 +7,49 @@
 .discovery-mode-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:-4px 0 18px}
 .discovery-modes a,.discovery-region-clear{display:inline-flex;align-items:center;gap:5px;min-height:44px}
 .discovery-region-clear{font-size:.86rem;font-weight:750;padding-inline:8px}
+.discovery-calendar-link,.shift-heading a{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-weight:800;font-size:.87rem}
+.shift-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px}
+.agenda-page{padding-block:24px 54px}
+.agenda-hero{display:grid;gap:9px;background:radial-gradient(circle at 91% 15%,#397443 0,transparent 41%),var(--forest);color:var(--white);padding:clamp(18px,4vw,44px);border-radius:21px}
+.agenda-hero>span,.agenda-back{display:inline-flex;align-items:center;gap:7px;width:fit-content;font-weight:800}
+.agenda-hero>span{color:var(--yellow);font-size:.82rem}
+.agenda-hero h1{font-size:clamp(2.05rem,5vw,3.9rem)}
+.agenda-hero p{color:#e4efdf;max-width:50ch}
+.agenda-back{color:var(--white);min-height:44px;font-size:.88rem}
+.volunteer-agenda{display:grid;grid-template-columns:minmax(315px,.94fr) minmax(0,1.06fr);align-items:start;gap:18px;margin-top:18px}
+.agenda-calendar.panel{padding:0;min-width:0;overflow:hidden}
+.agenda-range,.agenda-filters{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px;padding:12px 14px}
+.agenda-range h2{font-size:clamp(1.26rem,2.3vw,1.78rem);margin-top:3px;font-variant-numeric:tabular-nums}
+.agenda-range span,.agenda-filters label{color:var(--muted);font-size:.84rem;font-weight:750}
+.agenda-arrows,.agenda-filters .row{display:flex;gap:5px}
+.agenda-arrows button,.agenda-filters button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;color:var(--forest);background:var(--white);border:1px solid var(--line);border-radius:9px;font-size:.84rem;font-weight:800}
+.agenda-filters button{padding-inline:9px}
+.agenda-filters button[aria-pressed="true"],.agenda-days button[aria-pressed="true"]{background:var(--forest);color:var(--white);border-color:var(--forest)}
+.agenda-days{display:grid;grid-template-columns:repeat(7,minmax(44px,1fr));overflow-x:auto;padding:3px 8px;scrollbar-width:thin}
+.agenda-days button{display:grid;justify-items:center;align-content:center;gap:2px;min-height:78px;padding:4px 2px;background:var(--cream);color:var(--forest);border:1px solid var(--white);border-radius:9px}
+.agenda-days button:focus-visible{outline-offset:-3px}
+.agenda-days button[data-today]:not([aria-pressed="true"]){border-color:var(--forest)}
+.agenda-days button>span{font-size:.74rem;font-weight:750}
+.agenda-days button strong{font-size:1.19rem;line-height:1.2}
+.agenda-date-count{font-variant-numeric:tabular-nums;min-width:17px;line-height:1.2;color:inherit}
+.agenda-filters select{margin-left:6px;padding:4px 7px;min-height:44px;max-width:100%;border:1px solid var(--line);border-radius:9px;background:var(--white);color:var(--ink)}
+.agenda-results{min-width:0}
+.agenda-results-head{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px 10px;margin:4px 0 10px}
+.agenda-results-head h2{font-size:clamp(1.28rem,2.5vw,1.91rem)}
+.agenda-results-head p{font-size:.87rem;font-weight:800}
+.agenda-list{display:grid;gap:9px;margin:0;padding:0;list-style:none}
+.agenda-item{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;overflow-wrap:anywhere}
+.agenda-item h3{margin-block:7px 4px}
+.agenda-item-meta{display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center;font-size:.81rem;font-weight:750;color:var(--forest)}
+.agenda-item-meta span,.agenda-meet{display:inline-flex;gap:5px;align-items:center}
+.agenda-seats{background:var(--sage);border-radius:20px;padding:3px 7px}
+.agenda-project,.agenda-meet{font-size:.89rem}
+.agenda-meet{margin-top:6px}
+.agenda-meet svg{flex-shrink:0}
+.agenda-empty{display:grid;gap:10px}
+.agenda-empty>svg{color:var(--forest)}
+@media(max-width:850px){.volunteer-agenda{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.nav nav .agenda-nav-link{display:none}}
 .discovery-actions{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
 .discovery-actions a{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:7px 9px;background:var(--cream);border:1px solid var(--line);border-radius:9px;text-decoration:none;color:var(--forest);font-weight:750;font-size:.84rem}
 .discovery-actions a:hover{background:var(--sage)}
