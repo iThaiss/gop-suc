@@ -1,5 +1,12 @@
 export const categories = ["Giáo dục", "Thực phẩm", "Cứu trợ"] as const;
-export const covers = ["school", "meals", "relief"] as const;
+export const covers = ["school", "meals", "relief", "books", "lunchbox", "blankets"] as const;
+export const coverLabels:Record<typeof covers[number],string>={school:"Trường học",meals:"Bếp cộng đồng",relief:"Vật tư",books:"Tủ sách",lunchbox:"Suất cơm",blankets:"Chăn ấm"};
+// Earlier demo records share category defaults. Preserve explicitly selected new covers.
+const campaignArt = new Map([
+  ["tu-sach-luan-phien:school","books"],
+  ["com-am-tan-nha:meals","lunchbox"],
+  ["tram-tru-mua:relief","blankets"],
+]);
 export const MIN_DEMO_CASH=1_000;
 export const MAX_DEMO_CASH=1_000_000_000;
 export const vnToday=(now=Date.now())=>new Date(now+7*3_600_000).toISOString().slice(0,10);
@@ -9,6 +16,7 @@ export function canCheckIn(startsAt:string,now=Date.now()) {
 }
 export type Role = "admin" | "organizer";
 export type Campaign = {
+  pin?:string; pin_demo?:number;
   slug: string; title: string; description: string; category: string; location: string;
   cover: string; goal: number; status: "draft" | "active" | "closed"; owner: string;
   received: number; spent: number;
@@ -43,7 +51,10 @@ export function vietnamTime(iso: string) {
   return new Intl.DateTimeFormat("vi-VN",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Ho_Chi_Minh"}).format(new Date(iso));
 }
 export const money = (n: number) => new Intl.NumberFormat("vi-VN", {style:"currency",currency:"VND"}).format(n);
-export const picture = (cover: string) => covers.includes(cover as typeof covers[number]) ? `/photos/${cover}.webp` : "/photos/school.webp";
+export function picture(cover:string,slug=""){
+  const key=campaignArt.get(slug+":"+cover)??cover;
+  return covers.includes(key as typeof covers[number]) ? `/photos/${key}.webp` : "/photos/school.webp";
+}
 export const updatePicture = (post: Update) => post.hasPhoto ? `/api/gopsuc/photos/${post.slug}/${post.id}` : post.image ? picture(post.image) : undefined;
 export const UPDATE_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 export function updateDate(created: string) {

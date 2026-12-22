@@ -59,7 +59,7 @@ export function GivingAssistant({locations,aiEnabled}: {locations:string[];aiEna
     <div className="giving-assistant-header">
       <span className="assistant-icon"><Sparkles size={22} aria-hidden="true"/> Trợ lý Góp Sức</span>
       <h2 id="giving-assistant-heading">Tìm cách góp phù hợp</h2>
-      <p>Kể bạn có gì, ở đâu hoặc rảnh khi nào. Trợ lý tìm hiện vật đang cần, ca còn chỗ và chiến dịch nhận góp tiền mô phỏng.</p>
+        <p>Kể bạn có gì, ở đâu hoặc rảnh khi nào. Trợ lý tìm hiện vật đang cần, ca còn chỗ và chiến dịch nhận góp tiền mô phỏng.</p>
     </div>
     <div className="giving-assistant-main">
       <form className="form" onSubmit={event=>{event.preventDefault();void search({source:"query",query:query.trim()});}}>

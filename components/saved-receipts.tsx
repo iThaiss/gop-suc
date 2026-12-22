@@ -47,7 +47,7 @@ export function ReceiptCodeActions({code,kind}:SavedReceipt) {
   const saved=useSavedReceipts().some(item=>item.code===code);
   const [message,setMessage]=useState("");
   return <div className="receipt-code-actions">
-    <label>Mã tra cứu (chỉ xem)<input value={code} readOnly onFocus={event=>event.currentTarget.select()}/></label>
+    <label>Mã tra cứu<input value={code} readOnly onFocus={event=>event.currentTarget.select()}/></label>
     <div className="row">
       <button type="button" className="receipt-copy" onClick={async()=>{
         try {await navigator.clipboard.writeText(code);setMessage("Đã sao chép mã tra cứu.");}
@@ -58,7 +58,7 @@ export function ReceiptCodeActions({code,kind}:SavedReceipt) {
         catch(error) {setMessage(error instanceof Error?error.message:"Chưa lưu được phiếu.");}
       }}>{saved?<BookmarkCheck size={16} aria-hidden="true"/>:<Bookmark size={16} aria-hidden="true"/>}{saved?"Bỏ lưu phiếu":"Lưu phiếu"}</button>
     </div>
-    <small>Chỉ lưu mã xem trên trình duyệt này. Không nên lưu trên máy dùng chung.</small>
+    <small>Chỉ lưu mã xem trên thiết bị này, không lưu quyền thao tác.</small>
     <small className="receipt-save-status" role="status">{message}</small>
   </div>;
 }
@@ -68,7 +68,7 @@ export function SavedReceipts({currentCode}: {currentCode?:string}) {
   const [message,setMessage]=useState("");
   const heading=useRef<HTMLHeadingElement>(null);
   return <section className="saved-receipts panel" aria-labelledby="saved-receipts-title">
-    <h2 id="saved-receipts-title" tabIndex={-1} ref={heading}><Bookmark size={19} aria-hidden="true"/> Phiếu đã lưu {entries.length>0&&<small>{entries.length}</small>}</h2>
+    <h2 id="saved-receipts-title" tabIndex={-1} ref={heading}><Bookmark size={19} aria-hidden="true"/> Phiếu trên thiết bị {entries.length>0&&<small>{entries.length}</small>}</h2>
     {entries.length ? <><p>Chỉ có trên trình duyệt này. Bỏ lưu không hủy phiếu.</p>
       <ul>{entries.map(entry=>{
         const short=entry.code.slice(-6);

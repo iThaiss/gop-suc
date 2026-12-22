@@ -13,7 +13,7 @@ const regions=[
 
 export type MapRegionId=(typeof regions)[number]["id"];
 export const mapRegionOptions=regions.map(({id,name})=>({id,name}));
-export type MapCampaign=Pick<Campaign,"slug"|"title"|"location"|"category"|"status">;
+export type MapCampaign=Pick<Campaign,"slug"|"title"|"location"|"category"|"status"|"pin"|"pin_demo">;
 export type MapView={zoom:number;x:number;y:number};
 const normalize=(text:string)=>text.toLowerCase().normalize("NFD").replace(/\p{M}/gu,"").replace(/đ/g,"d").replace(/[^a-z0-9]+/g," ").trim();
 
@@ -38,7 +38,7 @@ export function mapCampaigns<T extends MapCampaign>(campaigns:readonly T[]) {
     const items=publicCampaigns.filter(campaign=>regionForLocation(campaign.location)?.id===region.id);
     return items.length?[{id:region.id,name:region.name,...mapPoint(region.longitude,region.latitude),items}]:[];
   });
-  return {groups,unmapped:publicCampaigns.filter(campaign=>!regionForLocation(campaign.location))};
+  return {groups,unmapped:publicCampaigns.filter(campaign=>!campaign.pin&&!regionForLocation(campaign.location))};
 }
 
 export const initialMapView={zoom:1,x:mapWidth/2,y:mapHeight/2};

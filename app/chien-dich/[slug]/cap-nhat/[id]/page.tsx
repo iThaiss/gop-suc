@@ -17,7 +17,7 @@ async function load(params:Props["params"]) {
 }
 export async function generateMetadata({params}:Props):Promise<Metadata> {
   const {c,post,path}=await load(params);
-  return {title:post.title,description:post.body.slice(0,160),openGraph:{title:post.title,description:post.body.slice(0,160),url:path,images:[updatePicture(post)??picture(c.cover)]}};
+  return {title:post.title,description:post.body.slice(0,160),openGraph:{title:post.title,description:post.body.slice(0,160),url:path,images:[updatePicture(post)??picture(c.cover,c.slug)]}};
 }
 export default async function UpdatePage({params}:Props) {
   const {c,post,path}=await load(params);

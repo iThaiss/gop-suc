@@ -3,6 +3,7 @@
 .git/
 .next/
 .vercel/
+.vs/
 node_modules/
 supabase/.temp/
 *.tsbuildinfo

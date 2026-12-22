@@ -32,12 +32,13 @@ export function acceptsDiscoveryMode(offers:DiscoveryOffers,mode:DiscoveryMode) 
   return mode==="all"||(mode==="tien"?offers.cash:mode==="hien-vat"?offers.goods.length>0:offers.shifts.length>0);
 }
 
-export function discoveryHref({query,category,map,mode,region}:{query:string;category:string;map:boolean;mode:DiscoveryMode;region?:MapRegionId}) {
+export function discoveryHref({query,category,map,mode,region,sort}:{sort?:string;query:string;category:string;map:boolean;mode:DiscoveryMode;region?:MapRegionId}) {
   const params=new URLSearchParams();
   if(category) params.set("nhom",category);
   if(query) params.set("q",query);
   if(map) params.set("kieu","ban-do");
   if(mode!=="all") params.set("cach",mode);
   if(region) params.set("vung",region);
+  if(sort) params.set("xep",sort);
   return (params.size?"/?"+params.toString():"/")+"#chien-dich";
 }

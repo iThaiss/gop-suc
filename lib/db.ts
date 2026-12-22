@@ -70,6 +70,49 @@ function sqlite() {
     CREATE INDEX IF NOT EXISTS goods_deliveries_need ON goods_deliveries(need_id,delivery_day DESC,id DESC);
     CREATE INDEX IF NOT EXISTS goods_deliveries_update ON goods_deliveries(update_id);
     CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, role TEXT NOT NULL, until INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS member_accounts(
+      id TEXT PRIMARY KEY NOT NULL, username TEXT UNIQUE NOT NULL, display_name TEXT NOT NULL,
+      area TEXT NOT NULL DEFAULT '', about TEXT NOT NULL DEFAULT '', password_hash TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS member_sessions(
+      token_hash TEXT PRIMARY KEY NOT NULL, member_id TEXT NOT NULL REFERENCES member_accounts(id) ON DELETE CASCADE, expires_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS identities(
+ member_id text PRIMARY KEY REFERENCES member_accounts(id) ON DELETE CASCADE,
+ google_sub text UNIQUE, recovery_hash text UNIQUE);
+CREATE TABLE IF NOT EXISTS creators(
+ id text PRIMARY KEY, member_id text NOT NULL UNIQUE REFERENCES member_accounts(id) ON DELETE CASCADE,
+ label text NOT NULL, bio text NOT NULL, proof text NOT NULL,
+ state text NOT NULL CHECK(state IN ('pending','verified','declined')), feedback text NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS proposals(
+ slug text PRIMARY KEY, creator text NOT NULL REFERENCES creators(id),
+ title text NOT NULL, description text NOT NULL, category text NOT NULL, location text NOT NULL,
+ cover text NOT NULL, goal integer NOT NULL CHECK(goal>0), created bigint NOT NULL,
+ state text NOT NULL CHECK(state IN ('pending','approved','declined')), feedback text NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS proposals_owner ON proposals(creator,created);
+CREATE TABLE IF NOT EXISTS discussion(
+ id text PRIMARY KEY, slug text NOT NULL REFERENCES campaigns(slug), member_id text NOT NULL REFERENCES member_accounts(id),
+ parent text REFERENCES discussion(id), author text NOT NULL, body text NOT NULL,
+ created bigint NOT NULL, hidden integer NOT NULL DEFAULT 0 CHECK(hidden IN (0,1)));
+CREATE INDEX IF NOT EXISTS discussion_feed ON discussion(slug,created);
+CREATE INDEX IF NOT EXISTS discussion_author ON discussion(member_id);
+CREATE INDEX IF NOT EXISTS discussion_parent ON discussion(parent);
+CREATE TABLE IF NOT EXISTS follows(
+ member_id text NOT NULL REFERENCES member_accounts(id) ON DELETE CASCADE,
+ slug text NOT NULL REFERENCES campaigns(slug), since bigint NOT NULL, PRIMARY KEY(member_id,slug));
+CREATE INDEX IF NOT EXISTS follows_slug ON follows(slug);
+CREATE TABLE IF NOT EXISTS notices(
+ id text PRIMARY KEY, member_id text NOT NULL REFERENCES member_accounts(id) ON DELETE CASCADE,
+ slug text, message text NOT NULL, created bigint NOT NULL, seen integer NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS notices_history ON notices(member_id,created DESC);
+CREATE TABLE IF NOT EXISTS member_library(
+  member_id text NOT NULL REFERENCES member_accounts(id) ON DELETE CASCADE,
+  kind text NOT NULL CHECK(kind IN ('saved','gift','shift')),
+  reference text NOT NULL CHECK(length(reference) BETWEEN 1 AND 128),
+  added bigint NOT NULL,
+  PRIMARY KEY(member_id,kind,reference)
+);
+CREATE INDEX IF NOT EXISTS member_library_time ON member_library(member_id,added DESC);
+    CREATE INDEX IF NOT EXISTS member_sessions_member ON member_sessions(member_id);
+    CREATE INDEX IF NOT EXISTS member_sessions_expiry ON member_sessions(expires_at);
     CREATE TABLE IF NOT EXISTS limits(key TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS request_replays(
       key_hash TEXT PRIMARY KEY CHECK(length(key_hash)=64), payload_hash TEXT NOT NULL CHECK(length(payload_hash)=64),
@@ -78,6 +121,9 @@ function sqlite() {
   `);
   database.exec("BEGIN IMMEDIATE");
   try {
+    if(database.prepare("INSERT OR IGNORE INTO metadata VALUES('pins-v1')").run().changes){
+      database.exec("ALTER TABLE campaigns ADD COLUMN pin TEXT NOT NULL DEFAULT ''; ALTER TABLE campaigns ADD COLUMN pin_demo INTEGER NOT NULL DEFAULT 0; ALTER TABLE proposals ADD COLUMN pin TEXT NOT NULL DEFAULT '';");
+    }
     if (database.prepare("INSERT OR IGNORE INTO metadata VALUES('seed-v1')").run().changes) seed(database);
     if (database.prepare("INSERT OR IGNORE INTO metadata VALUES('receipt-action-access-v1')").run().changes) {
       database.exec("ALTER TABLE receipts ADD COLUMN action_hash TEXT; ALTER TABLE volunteer_bookings ADD COLUMN action_hash TEXT;");
@@ -147,7 +193,7 @@ function postgres(peer: Pick<pg.PoolClient,"query">):Executor {
     let bind=0;
     const statement=sql.replace(/\?/g,()=>"$"+ ++bind)
       .replace(/c\.rowid/g,"c.position").replace(/\b(r\.)?rowid\b/g,"$1sequence")
-      .replace(/\b(FROM|JOIN|INTO|UPDATE) (campaigns|needs|receipts|expenses|expense_photos|updates|update_photos|volunteer_shifts|volunteer_bookings|sessions|limits|request_replays|handoff_points|goods_deliveries)\b/gi,"$1 gopsuc.$2");
+      .replace(/\b(FROM|JOIN|INTO|UPDATE) (campaigns|needs|receipts|expenses|expense_photos|updates|update_photos|volunteer_shifts|volunteer_bookings|sessions|limits|request_replays|handoff_points|goods_deliveries|member_accounts|member_sessions|member_library|identities|creators|proposals|discussion|follows|notices)\b/gi,"$1 gopsuc.$2");
     const {rows}=await peer.query(statement,values.map(v=>v instanceof Uint8Array ? Buffer.from(v) : v));
     return rows.map(row=>{
       const columns: Record<string,string>={needid:"needId",needname:"needName",hasphoto:"hasPhoto",startsat:"startsAt"};
@@ -170,7 +216,7 @@ export async function get<T = Row>(sql:string,...values:Value[]):Promise<T | und
 }
 
 function seed(d: DatabaseSync) {
-  const add = d.prepare("INSERT INTO campaigns VALUES(?,?,?,?,?,?,?,'active','organizer')");
+  const add = d.prepare("INSERT INTO campaigns(slug,title,description,category,location,cover,goal,status,owner) VALUES(?,?,?,?,?,?,?,'active','organizer')");
   add.run("lop-hoc-sau-mua", "Góp lại lớp học sau mùa mưa", "Cùng sửa phòng học và chuẩn bị đồ dùng để một điểm trường miền núi có thể đón học sinh trở lại. Các khoản chi và mốc bàn giao được cập nhật công khai.", "Giáo dục", "Quảng Nam", "school", 60_000_000);
   add.run("bep-am-cuoi-tuan", "Bếp ấm cuối tuần", "Hỗ trợ một bếp cộng đồng chuẩn bị các phần ăn cho người đang chăm bệnh nhân. Có thể góp kinh phí hoặc gửi nguyên liệu theo danh sách.", "Thực phẩm", "Đà Nẵng", "meals", 25_000_000);
   add.run("vat-tu-sau-mua", "Vật tư cho ngày trở lại", "Góp bộ vệ sinh, chăn và chi phí vận chuyển để các gia đình sớm ổn định sinh hoạt.", "Cứu trợ", "Huế", "relief", 40_000_000);
@@ -310,9 +356,9 @@ function writeOnce<T>(scope:ReplayScope,key:string|undefined,payload:unknown[],c
   });
 }
 
-export function contribute(input: {slug:string;kind:"cash"|"goods";amount:number;needId?:number;name?:string;note?:string;pointRevision?:number},key?:string) {
+export function contribute(input: {slug:string;kind:"cash"|"goods";amount:number;needId?:number;name?:string;note?:string;pointRevision?:number;sepay?:boolean},key?:string,libraryToken?:string) {
   const expected=input.kind==="goods"?input.pointRevision:undefined;
-  return writeOnce("contribute",key,[input.slug,input.kind,input.amount,input.kind==="goods"?input.needId??null:null,input.name||null,input.note||null,...(expected===undefined?[]:[expected])],async ()=>{
+  return writeOnce("contribute",key,[input.slug,input.kind,input.amount,input.kind==="goods"?input.needId??null:null,input.name||null,input.note||null,...(expected===undefined?[]:[expected]),...(input.sepay?["sepay-test"]:[])],async ()=>{
     if ((await campaign(input.slug))?.status !== "active") throw new RuleError("Chiến dịch đã ngừng nhận đóng góp.");
     let needId: number | null = null;
     let pointRevision:number|null=null;
@@ -324,13 +370,18 @@ export function contribute(input: {slug:string;kind:"cash"|"goods";amount:number
       if(expected!==undefined&&expected!==pointRevision) throw new RuleError("Điểm tiếp nhận vừa thay đổi. Tải lại trang và xem địa chỉ, giờ nhận mới trước khi đặt hẹn.");
     }
     const code = randomBytes(16).toString("hex");
-    const actionToken = input.kind === "cash" ? privateActionToken("contribute",code,key) : null;
+    const actionToken = input.kind === "cash" && !input.sepay ? privateActionToken("contribute",code,key) : null;
     await all("INSERT INTO receipts(code,slug,kind,amount,needId,name,note,action_hash,handoff_revision) VALUES(?,?,?,?,?,?,?,?,?)",code,input.slug,input.kind,input.amount,needId,input.name || null,input.note || null,actionToken ? actionDigest(actionToken).toString("hex") : null,pointRevision);
+    if(libraryToken)await addActivity(libraryToken,"gift",code);
+    if(input.sepay){
+      const keyHash=digestHex("sepay-test:order:"+testMemo(code));
+      await all("INSERT INTO request_replays(key_hash,payload_hash,reference) VALUES(?,?,?)",keyHash,digestHex(code),code);
+    }
     return {reference:code,value:{gift:(await receipt(code))!,actionToken}};
   },async code=>{
     const gift=await receipt(code);
     if(!gift) throw new RuleError("Không còn tìm thấy phiếu đã lưu.");
-    return {gift,actionToken:gift.kind==="cash"?privateActionToken("contribute",code,key):null};
+    return {gift,actionToken:gift.kind==="cash"&&!input.sepay?privateActionToken("contribute",code,key):null};
   });
 }
 
@@ -342,7 +393,7 @@ export function confirmCash(code: string, actionToken?: string) {
   });
 }
 
-export function bookVolunteer(slug: string, id: number,key?:string) {
+export function bookVolunteer(slug: string, id: number,key?:string,libraryToken?:string) {
   return writeOnce("bookVolunteer",key,[slug,id],async ()=>{
     if ((await campaign(slug))?.status!=="active") throw new RuleError("Chiến dịch đã ngừng nhận đăng ký.");
     const shift=(await volunteerShifts(slug)).find(row=>row.id===id);
@@ -350,6 +401,7 @@ export function bookVolunteer(slug: string, id: number,key?:string) {
     if (shift.reserved>=shift.capacity) throw new RuleError("Ca này đã đủ người.");
     const code=randomBytes(16).toString("hex");
     const actionToken=privateActionToken("bookVolunteer",code,key);
+    if(libraryToken)await addActivity(libraryToken,"shift",code);
     await all("INSERT INTO volunteer_bookings(code,shiftId,status,action_hash) VALUES(?,?,'booked',?)",code,id,actionDigest(actionToken).toString("hex"));
     return {reference:code,value:{booking:(await volunteerBooking(code))!,actionToken}};
   },async code=>{
@@ -412,10 +464,15 @@ export function manage(role: Role, slug: string, action: string, input: Record<s
     const c = await campaign(slug);
     if (action === "create") {
       if (c) throw new RuleError("Mã chiến dịch đã tồn tại.");
-      await all("INSERT INTO campaigns(slug,title,description,category,location,cover,goal,status,owner) VALUES(?,?,?,?,?,?,?,'draft',?)",slug,input.title,input.description,input.category,input.location,input.cover,input.goal,role);
+      await all("INSERT INTO campaigns(slug,title,description,category,location,cover,goal,status,owner,pin) VALUES(?,?,?,?,?,?,?,'draft',?,?)",slug,input.title,input.description,input.category,input.location,input.cover,input.goal,role,input.pin??'');
       return;
     }
     if (!c || (role !== "admin" && c.owner !== role)) throw new RuleError("Bạn không có quyền với chiến dịch này.");
+    if(action==="setPin" || (action==="editDraft" && input.pin!==undefined)){
+      if(c.status==="closed")throw new RuleError("Chiến dịch đã đóng.");
+      if(input.pin!==c.pin)await all("UPDATE campaigns SET pin=?,pin_demo=0 WHERE slug=?",input.pin,slug);
+      if(action==="setPin")return;
+    }
     if (action === "editDraft") {
       if (c.status !== "draft") throw new RuleError("Chỉ chỉnh sửa được chiến dịch đang chờ duyệt.");
       await all("UPDATE campaigns SET title=?,description=?,category=?,location=?,cover=?,goal=? WHERE slug=?",input.title,input.description,input.category,input.location,input.cover,input.goal,slug);
@@ -459,5 +516,36 @@ export function manage(role: Role, slug: string, action: string, input: Record<s
       if (action === "receive" && Number(input.actual) > gift.amount) throw new RuleError("Số thực nhận không thể vượt quá số đã hẹn.");
       await all("UPDATE receipts SET status=?,actual=? WHERE code=?",action === "receive" ? "confirmed" : "cancelled",action === "receive" ? input.actual : null,gift.code);
     } else throw new RuleError("Thao tác không hợp lệ.");
+    if(["update","expense","close","addShift","need"].includes(action))await notifyFollowers(slug,action==="close"?"Chiến dịch đã kết thúc":action==="need"?"Nhu cầu mới: "+input.name:(action==="expense"?"Khoản chi: ":action==="addShift"?"Ca mới: ":"Cập nhật: ")+input.title);
   });
+}
+
+export const testMemo=(code:string)=>"GS"+code.slice(0,16).toUpperCase();
+
+export function settleTestPayment(id:number,memo:string,amount:number){
+  return transaction(async()=>{
+    const key=digestHex("sepay-test:event:"+id);
+    const order=await get<{reference:string}>("SELECT reference FROM request_replays WHERE key_hash=?",digestHex("sepay-test:order:"+memo));
+    if(!order)return false;
+    const hash=digestHex(memo+":"+amount);
+    const prior=await get<{payload_hash:string}>("SELECT payload_hash FROM request_replays WHERE key_hash=?",key);
+    if(prior)return prior.payload_hash===hash;
+    const changed=await get("UPDATE receipts SET status='confirmed',actual=amount WHERE code=? AND amount=? AND kind='cash' AND status='pending' AND action_hash IS NULL RETURNING code",order.reference,amount);
+    if(!changed)return false;
+    await all("INSERT INTO request_replays(key_hash,payload_hash,reference) VALUES(?,?,?)",key,hash,order.reference);
+    return true;
+  });
+}
+
+async function addActivity(token:string,kind:"gift"|"shift",code:string){
+  const row=await get("INSERT INTO member_library(member_id,kind,reference,added) SELECT member_id,?,?,? FROM member_sessions WHERE token_hash=? AND expires_at>? RETURNING reference",kind,code,Date.now(),createHash("sha256").update(token).digest("hex"),Date.now());
+  if(!row)throw new RuleError("Phiên đã hết hạn. Hãy đăng nhập lại hoặc bỏ chọn lưu phiếu.");
+}
+
+export async function notifyFollowers(slug:string,message:string){
+  const followers=await all<{member_id:string}>("SELECT member_id FROM follows WHERE slug=?",slug);
+  for(let i=0;i<followers.length;i+=100){
+    const batch=followers.slice(i,i+100);
+    await all("INSERT INTO notices(id,member_id,slug,message,created) VALUES "+batch.map(()=>"(?,?,?,?,?)").join(","),...batch.flatMap(f=>[randomBytes(16).toString("hex"),f.member_id,slug,message,Date.now()]));
+  }
 }

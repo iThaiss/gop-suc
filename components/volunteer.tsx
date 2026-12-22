@@ -1,4 +1,5 @@
 "use client";
+import {SaveTicket} from "./member-tools";
 
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -20,6 +21,7 @@ export function VolunteerShifts({items,open,initialShift,sharedShift,now}: {item
   const [actionToken,setActionToken]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
+  const [savePrivate,save]=useState(false);
   const [stale,setStale]=useState(false);
   const pending=useRef<Attempt|null>(null);
   const opened=useRef<number|undefined>(undefined);
@@ -35,7 +37,7 @@ export function VolunteerShifts({items,open,initialShift,sharedShift,now}: {item
     setBusy(true);
     setError("");
     try {
-      const data={action:"bookVolunteer",slug:selected.slug,shiftId:selected.id};
+      const data={action:"bookVolunteer",savePrivate,slug:selected.slug,shiftId:selected.id};
       const attempt=requestAttempt(data,pending.current);
       pending.current=attempt;
       const result=await api<{booking:VolunteerBooking;actionToken:string}>(data,undefined,attempt.key);
@@ -50,7 +52,7 @@ export function VolunteerShifts({items,open,initialShift,sharedShift,now}: {item
     }
   }
   return <section className="panel" id="tinh-nguyen">
-    <div className="shift-heading"><h2>Góp thời gian</h2><Link href="/lich-tinh-nguyen">Xem lịch chung</Link></div>
+    <div className="shift-heading"><h2>Ca tình nguyện</h2><Link href="/lich-tinh-nguyen">Xem lịch chung</Link></div>
     {stale&&<p>Ca được gợi ý không còn nhận đăng ký. Bạn có thể chọn một ca khác nếu còn chỗ.</p>}
     {sharedShift!==undefined&&!items.some(shift=>shift.id===sharedShift)&&<p className="assistant-note">Không tìm thấy ca trong liên kết đã chia sẻ. Hãy xem lịch chung.</p>}
     <div className="volunteer-list">
@@ -72,13 +74,15 @@ export function VolunteerShifts({items,open,initialShift,sharedShift,now}: {item
         </article>;
       })}
     </div>
-    <dialog ref={dialog} className="dialog" aria-labelledby={titleId}>
-      <div className="dialog-head"><h2 id={titleId}>{booking ? booking.status==="booked"?"Bạn đã giữ được chỗ":"Phiếu đã hủy giữ chỗ" : "Xác nhận ca tình nguyện"}</h2>
-        <button type="button" aria-label="Đóng" className="icon" onClick={()=>dialog.current?.close()}><X/></button>
+    <dialog ref={dialog} className="dialog shift-sheet" onCancel={e=>{if(busy)e.preventDefault()}} onClose={()=>{save(false);setSelected(undefined)}} aria-labelledby={titleId}>
+      <div className="dialog-head"><h2 id={titleId}>{booking ? booking.status==="booked"?"Đã giữ 1 chỗ":"Phiếu đã hủy giữ chỗ" : "Xác nhận ca tình nguyện"}</h2>
+        <button type="button" disabled={busy} aria-label="Đóng" className="icon" onClick={()=>dialog.current?.close()}><X/></button>
       </div>
       {selected && <div className="ticket"><strong>{selected.title}</strong><span>{vietnamTime(selected.startsAt)}</span><span>{selected.location}</span></div>}
-      {booking ? <>{booking.status==="booked"&&<><CalendarLink slug={booking.slug} shiftId={booking.shiftId}/><p>Bạn có thể hủy trước giờ bắt đầu bằng liên kết riêng bên dưới.</p></>}<ReceiptCodeActions key={booking.code} code={booking.code} kind="volunteer"/>
-        <PrivateReceiptLink code={booking.code} actionToken={actionToken} label="Mở phiếu tình nguyện"/></> : <button className="button" type="button" disabled={busy} onClick={()=>void book()}>{busy?"Đang giữ chỗ…":"Xác nhận giữ 1 chỗ"}</button>}
+      {selected&&!booking&&<p>Đăng ký cho một người. Khi đến, hãy đưa mã phiếu cho người điểm danh.</p>}
+      {selected&&!booking&&<SaveTicket key={String(selected?.id)} onChange={save}/>}
+      {booking ? <>{booking.status==="booked"&&<><CalendarLink slug={booking.slug} shiftId={booking.shiftId}/></>}<ReceiptCodeActions key={booking.code} code={booking.code} kind="volunteer"/>
+        <PrivateReceiptLink code={booking.code} actionToken={actionToken} label="Mở phiếu tình nguyện" hint="Giữ liên kết riêng để hủy ca trước giờ bắt đầu. Không chia sẻ liên kết này."/></> : <button className="button" type="button" disabled={busy} onClick={()=>void book()}>{busy?"Đang giữ chỗ…":"Xác nhận giữ 1 chỗ"}</button>}
       {error && <p className="error" role="alert">{error}</p>}
     </dialog>
   </section>;

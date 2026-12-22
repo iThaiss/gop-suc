@@ -1,3 +1,7 @@
+import {validPin} from "../../../lib/coordinates";
+import {memberSessionCookie} from "../../../lib/member-account";
+import {sandbox} from "../../../lib/sepay.server";
+import {testMemo} from "../../../lib/db";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import QRCode from "qrcode";
@@ -10,8 +14,9 @@ import { findMatches, topics } from "../../../lib/match";
 import { demoCashAmountIssue, parseAssist, resolveAssist } from "../../../lib/assist";
 import { assistFiltersSchema } from "../../../lib/assist-input";
 import { openRouterConfig, openRouterInterpret, potentiallyPrivate } from "../../../lib/openrouter-assist.server";
-import { hash, sessionCookie as cookie, sessionRole } from "../../../lib/session";
+import { hash, staffDigest, sessionCookie as cookie, sessionRole } from "../../../lib/session";
 import { encodeUpdateImage, readPhotoForm, UploadError } from "../../../lib/update-image";
+import { takeAiSlot } from "../../../lib/request-limits.server";
 
 export const dynamic = "force-dynamic";
 const json = (value: unknown, status = 200) => NextResponse.json(value,{status,headers:{"Cache-Control":"no-store"}});
@@ -22,7 +27,8 @@ const actionToken = z.string().regex(/^[a-f0-9]{64}$/).optional();
 const amount = z.number().int().min(1).max(MAX_DEMO_CASH);
 const rowId=z.number().int().positive().max(2_147_483_647);
 const manageCommon = {slug};
-const campaignFields = {title:string(100),description:string(900),category:z.enum(categories),location:string(60),cover:z.enum(covers),goal:amount};
+const pin=z.string().trim().max(48).refine(validPin);
+const campaignFields = {pin:pin.optional(),title:string(100),description:string(900),category:z.enum(categories),location:string(60),cover:z.enum(covers),goal:amount};
 const updateSchema = z.object({action:z.literal("update"),slug,title:string(100),body:string(900),image:z.enum(["",...covers])});
 const expenseSchema = z.object({action:z.literal("expense"),slug,title:string(100),amount,evidence:string(400)});
 const expensePhotoSchema = expenseSchema.extend({amount:z.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(amount),publishPhoto:z.literal("yes")});
@@ -31,10 +37,10 @@ const assistInput=z.discriminatedUnion("source",[
   z.strictObject({source:z.literal("filters"),filters:assistFiltersSchema}),
 ]);
 const schema = z.discriminatedUnion("action",[
-  z.object({action:z.literal("contribute"), slug, kind:z.enum(["cash","goods"]), amount, needId:rowId.optional(), pointRevision:z.number().int().min(0).max(2_147_483_647).optional(), anonymous:z.boolean(), name:z.string().trim().max(60).optional(), note:z.string().trim().max(240).optional()}),
+  z.object({action:z.literal("contribute"),savePrivate:z.boolean().optional(),sepay:z.boolean().optional(), slug, kind:z.enum(["cash","goods"]), amount, needId:rowId.optional(), pointRevision:z.number().int().min(0).max(2_147_483_647).optional(), anonymous:z.boolean(), name:z.string().trim().max(60).optional(), note:z.string().trim().max(240).optional()}),
   z.object({action:z.literal("confirm"),code,actionToken}),
   z.object({action:z.literal("lookup"),code,withImpact:z.boolean().optional()}),
-  z.object({action:z.literal("bookVolunteer"),slug,shiftId:z.number().int().positive()}),
+  z.object({action:z.literal("bookVolunteer"),savePrivate:z.boolean().optional(),slug,shiftId:z.number().int().positive()}),
   z.object({action:z.literal("cancelVolunteer"),code,actionToken}),
   z.object({action:z.literal("match"),query:string(220)}),
   z.object({action:z.literal("assist"),input:assistInput}),
@@ -42,6 +48,7 @@ const schema = z.discriminatedUnion("action",[
   z.object({action:z.literal("logout")}),
   z.object({action:z.literal("create"),...manageCommon,...campaignFields}),
   z.object({action:z.literal("editDraft"),...manageCommon,...campaignFields}),
+  z.object({action:z.literal("setPin"),slug,pin}),
   z.object({action:z.literal("publish"),...manageCommon}),
   z.object({action:z.literal("close"),...manageCommon}),
   z.object({action:z.literal("addShift"),slug,title:string(100),location:string(120),startLocal:z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/),capacity:z.number().int().min(1).max(1000)}),
@@ -67,19 +74,7 @@ async function rateLimit(request: NextRequest, action: string) {
     ON CONFLICT(key) DO UPDATE SET count=CASE WHEN limits.until<? THEN 1 ELSE limits.count+1 END,
     until=CASE WHEN limits.until<? THEN excluded.until ELSE limits.until END RETURNING count
   `,key,now + 60_000,now,now);
-  return Number(row?.count) <= (action === "assist-ai" ? 4 : action === "login" ? 8 : action === "bookVolunteer" ? 10 : action === "update-photo" ? 12 : action === "contribute" ? 20 : 60);
-}
-
-async function reserveDailyAi(now:number) {
-  const dayLength=86_400_000,offset=25_200_000;
-  const day=Math.floor((now+offset)/dayLength);
-  const key=hash(`openrouter-usage-day:${day}`).toString("hex");
-  // The row lock is only held for the upsert, not for the external request.
-  const row=await get(`
-    INSERT INTO limits(key,count,until) VALUES(?,1,?)
-    ON CONFLICT(key) DO UPDATE SET count=limits.count+1 WHERE limits.count<25 RETURNING count
-  `,key,(day+1)*dayLength-offset);
-  return Boolean(row);
+  return Number(row?.count) <= (action === "login" ? 8 : action === "bookVolunteer" ? 10 : action === "update-photo" ? 12 : action === "contribute" ? 20 : 60);
 }
 
 export async function POST(request: NextRequest) {
@@ -89,6 +84,7 @@ export async function POST(request: NextRequest) {
   const suppliedKey=request.headers.get("idempotency-key");
   const attempt=suppliedKey?.match(/^(?:([a-f0-9]{64})|"([a-f0-9]{64})")$/);
   if(suppliedKey!==null&&!attempt) return json({error:"Mã gửi lại không hợp lệ."},400);
+  const libraryToken=request.cookies.get(memberSessionCookie)?.value||"expired";
   const requestKey=attempt?.[1]??attempt?.[2];
   const token = request.cookies.get(cookie)?.value;
   if (request.headers.get("content-type")?.toLowerCase().startsWith("multipart/form-data;")) {
@@ -136,11 +132,12 @@ export async function POST(request: NextRequest) {
   try {
     switch (input.action) {
       case "contribute": {
+        if(input.sepay&&(input.kind!=="cash"||!sandbox()))return json({error:"SePay thử nghiệm chưa sẵn sàng."},400);
         if (input.kind==="cash" && input.amount < MIN_DEMO_CASH) return json({error:"Số tiền tối thiểu là 1.000 ₫."},400);
         if (!input.anonymous && input.kind==="cash" && !input.name) return json({error:"Nhập tên hiển thị hoặc chọn ẩn danh."},400);
-        const {gift,actionToken} = await contribute({...input,name:input.anonymous || input.kind==="goods" ? undefined : input.name},requestKey);
+        const {gift,actionToken} = await contribute({...input,name:input.anonymous || input.kind==="goods" ? undefined : input.name},requestKey,input.savePrivate?libraryToken:undefined);
         const qr = actionToken ? await QRCode.toDataURL(new URL(receiptPath(gift.code,actionToken),expectedOrigin).href,{width:320,margin:4}) : null;
-        return json({gift,qr,actionToken},201);
+        return json({gift,qr,actionToken,memo:input.sepay?"SEVQR "+testMemo(gift.code):undefined},201);
       }
       case "confirm": return json(await confirmCash(input.code,input.actionToken));
       case "lookup": {
@@ -162,7 +159,7 @@ export async function POST(request: NextRequest) {
         const result:HandoffReceipt={code:receiptCode,slug:campaignSlug,amount,status,actual,needName,unit,handoff,handoff_revision,point_name,point_address,point_hours,point_map,point_revision};
         return json({handoff:result});
       }
-      case "bookVolunteer": return json(await bookVolunteer(input.slug,input.shiftId,requestKey),201);
+      case "bookVolunteer": return json(await bookVolunteer(input.slug,input.shiftId,requestKey,input.savePrivate?libraryToken:undefined),201);
       case "cancelVolunteer": return json({booking:await cancelVolunteer(input.code,input.actionToken)});
       case "match": return json(findMatches(input.query,await needs()));
       case "assist": {
@@ -175,7 +172,7 @@ export async function POST(request: NextRequest) {
           else if(!config) fallback="AI mở rộng chưa bật. Đang dùng bộ lọc của Góp Sức.";
           else {
             try {
-              if(!await rateLimit(request,"assist-ai")||!await reserveDailyAi(now)) fallback="AI đã chạm giới hạn lượt thử. Đang dùng bộ lọc của Góp Sức.";
+              if(!await takeAiSlot(request.headers,now)) fallback="AI đã chạm giới hạn lượt thử. Đang dùng bộ lọc của Góp Sức.";
               else {
                 const proposal=await openRouterInterpret(query,config,now,request.signal);
                 if(proposal) return json({...proposal,reviewRequired:true,notes:proposal.needsTime?["Câu này chưa rõ lịch tình nguyện. Hãy chọn ngày hoặc buổi trước khi tìm."]:[],goods:[],volunteer:[],cash:[],gaps:[]});
@@ -198,15 +195,15 @@ export async function POST(request: NextRequest) {
         const expected = configured || (process.env.NODE_ENV==="development" ? `gopsuc-${input.role}-demo` : "");
         if (expected.length < 12 || !timingSafeEqual(hash(input.password),hash(expected))) return json({error:"Vai trò hoặc mật khẩu không đúng."},401);
         await all("DELETE FROM sessions WHERE until<?",Date.now());
-        if (token) await all("DELETE FROM sessions WHERE token=?",hash(token).toString("hex"));
+        if (token) await all("DELETE FROM sessions WHERE token=?",staffDigest(token));
         const nextToken=randomBytes(32).toString("hex");
-        await all("INSERT INTO sessions VALUES(?,?,?)",hash(nextToken).toString("hex"),input.role,Date.now()+8*3600_000);
+        await all("INSERT INTO sessions VALUES(?,?,?)",staffDigest(nextToken),input.role,Date.now()+8*3600_000);
         const result=json({role:input.role});
         result.cookies.set(cookie,nextToken,{httpOnly:true,secure:expectedOrigin.startsWith("https:"),sameSite:"strict",path:"/",maxAge:8*3600});
         return result;
       }
       case "logout": {
-        if (token) await all("DELETE FROM sessions WHERE token=?",hash(token).toString("hex"));
+        if (token) await all("DELETE FROM sessions WHERE token=?",staffDigest(token));
         const result=json({ok:true});
         result.cookies.delete(cookie);
         return result;

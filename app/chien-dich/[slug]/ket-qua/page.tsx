@@ -15,7 +15,7 @@ export async function generateMetadata({params}:Props):Promise<Metadata> {
   if(!current||current.status==="draft") return {};
   const title=`Kết quả · ${current.title}`;
   const url=`/chien-dich/${current.slug}/ket-qua`;
-  return {title,alternates:{canonical:url},openGraph:{title,url,description:"Xem số đã nhận, đã bàn giao và thu chi công khai của chiến dịch mô phỏng.",images:[picture(current.cover)]}};
+  return {title,alternates:{canonical:url},openGraph:{title,url,description:"Xem số đã nhận, đã bàn giao và thu chi công khai của chiến dịch mô phỏng.",images:[picture(current.cover,current.slug)]}};
 }
 
 export default async function CampaignResults({params,searchParams}:Props) {

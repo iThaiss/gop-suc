@@ -1,7 +1,10 @@
+import {StaffDirectory,StaffReport} from "../../components/staff-directory";
+import {PinPicker} from "../../components/pin-picker";
+import {ReviewBoard} from "../../components/review-board";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { ClipboardCheck, HandHeart, Package, Plus, Wallet } from "lucide-react";
-import { ActionForm } from "../../components/admin";
+import { ActionForm,StaffFields } from "../../components/admin";
 import { AttendanceDesk } from "../../components/attendance-desk";
 import { CoordinationBoard } from "../../components/coordination-board";
 import { HandoffActions, HandoffFinder } from "../../components/handoff-finder";
@@ -9,7 +12,7 @@ import { HandoffPoint } from "../../components/handoff-point";
 import { JournalDraftFields } from "../../components/journal-draft";
 import { Share } from "../../components/client";
 import { campaigns, expenses, GOODS_PAGE_SIZE, needs, pendingCounts, pendingGoods, updates, volunteerShifts } from "../../lib/db";
-import { categories, covers, expensePhotoPath, money, shiftSharePath, vietnamTime, vnToday, type Campaign } from "../../lib/domain";
+import { categories, covers, coverLabels, expensePhotoPath, money, shiftSharePath, vietnamTime, vnToday, type Campaign } from "../../lib/domain";
 import { topics } from "../../lib/match";
 import { sessionCookie, sessionRole } from "../../lib/session";
 import { canManageCampaign, coordinationTasks, journalDraft } from "../../lib/coordination";
@@ -26,8 +29,7 @@ function adminPath(slug: string, tab: Tab = "overview", page = 1) {
 }
 
 function CoverChoice({optional=false, value}: {optional?:boolean;value?:string}) {
-  const labels=["Trường học","Bếp cộng đồng","Vật tư"];
-  return <select name={optional?"image":"cover"} defaultValue={value}>{optional&&<option value="">Không đính kèm ảnh</option>}{covers.map((c,i)=><option key={c} value={c}>{labels[i]}</option>)}</select>;
+  return <select name={optional?"image":"cover"} defaultValue={value}>{optional&&<option value="">Không đính kèm ảnh</option>}{covers.map(c=><option key={c} value={c}>{coverLabels[c]}</option>)}</select>;
 }
 
 function CampaignFields({campaign}: {campaign?:Campaign}) {
@@ -41,14 +43,14 @@ function CampaignFields({campaign}: {campaign?:Campaign}) {
       <label>Ảnh bìa<CoverChoice value={campaign?.cover}/></label>
       <label>Mục tiêu (₫)<input type="number" name="goal" min="1" max="1000000000" required defaultValue={campaign?.goal}/></label>
     </div>
+    <PinPicker initial={campaign?.pin} area={campaign?.location}/>
   </>;
 }
 
 export default async function Admin({searchParams}: {searchParams:Promise<{chien?:string;muc?:string;trang?:string}>}) {
   const role=await sessionRole((await cookies()).get(sessionCookie)?.value);
-  if (!role) return <section className="shell narrow"><h1>Quản trị</h1><ActionForm action="login" label="Đăng nhập">
-    <label>Vai trò<select name="role"><option value="organizer">Người tổ chức</option><option value="admin">Quản trị viên</option></select></label>
-    <label>Mật khẩu<input name="password" type="password" required autoComplete="current-password"/></label>
+  if (!role) return <section className="shell narrow"><h1>Quản trị chiến dịch</h1><ActionForm action="login" label="Đăng nhập">
+    <StaffFields/>
     {process.env.NODE_ENV==="development" && !process.env.ADMIN_PASSWORD && !process.env.ORGANIZER_PASSWORD && <small>Demo cục bộ: gopsuc-organizer-demo hoặc gopsuc-admin-demo.</small>}
   </ActionForm></section>;
 
@@ -58,6 +60,7 @@ export default async function Admin({searchParams}: {searchParams:Promise<{chien
   const tab=(Object.keys(tabs) as Tab[]).find(key=>key===params.muc)??"overview";
   const showBoard=!params.chien;
   const counts=await pendingCounts();
+  const directory=rows.map(({slug,title,status,location,goal,received,spent})=>({slug,title,status,location,goal,received,spent,waiting:counts.get(slug)??0}));
   const queued=rows.reduce((total,c)=>total+(counts.get(c.slug)??0),0);
   const count=selected ? counts.get(selected.slug)??0 : 0;
   const pages=Math.max(1,Math.ceil(count/GOODS_PAGE_SIZE));
@@ -78,26 +81,30 @@ export default async function Admin({searchParams}: {searchParams:Promise<{chien
       <div><ClipboardCheck size={23}/><span><strong>{rows.filter(c=>c.status==="draft").length}</strong>Chờ duyệt</span></div>
       <div><Package size={23}/><span><strong>{queued}</strong>Phiếu chờ bàn giao</span></div>
     </div>
+    <div className="staff-jumps"><a href="#danh-sach">Chọn chiến dịch</a>{selected&&<a href="#cong-viec">Đến khu vực xử lý</a>}</div>
+    {showBoard&&<StaffReport items={directory}/>}
+    {role==="admin"&&showBoard&&<ReviewBoard rows={rows}/>}
     {showBoard&&<CoordinationBoard role={role} tasks={coordinationTasks(role,rows,counts,boardShifts.flat())}/>}
     <div className="admin-grid">
-      <aside className="panel admin-sidebar">
+      <aside className="panel admin-sidebar" id="danh-sach">
         <h2>Chiến dịch của bạn</h2>
-        <nav aria-label="Chọn chiến dịch">{rows.map(c=><Link key={c.slug} aria-current={c.slug===selected?.slug?"page":undefined} href={adminPath(c.slug)}>
-          <strong>{c.title}</strong><span>{status[c.status]}{(counts.get(c.slug)??0)>0 && (" · "+counts.get(c.slug)+" phiếu hẹn")}</span>
-        </Link>)}</nav>
+        <StaffDirectory items={directory} selected={selected?.slug}/>
         <details className="admin-disclosure"><summary><Plus size={18}/> Tạo chiến dịch</summary>
           <ActionForm action="create" label="Lưu bản chờ duyệt" numeric={["goal"]}><CampaignFields/></ActionForm>
         </details>
       </aside>
-      {selected && <section className="panel admin-workspace" key={selected.slug}>
+      {selected && <section id="cong-viec" className="panel admin-workspace" key={selected.slug}>
         <div className="admin-campaign-head">
           <div><span className={"admin-state "+selected.status}>{status[selected.status]}</span><h2>{selected.title}</h2><p>{selected.location} · {selected.category}</p></div>
           {selected.status!=="draft"&&<Link className="button outline" href={"/chien-dich/"+selected.slug}>Xem trang chiến dịch</Link>}
         </div>
-        <nav className="filters admin-tabs" aria-label="Nghiệp vụ chiến dịch">{(Object.keys(tabs) as Tab[]).map(key=><Link key={key} aria-current={key===tab?"true":undefined} href={adminPath(selected.slug,key)}>{tabs[key]}{key==="handoff" && count>0 ? " ("+count+")" : ""}</Link>)}</nav>
+        <nav className="filters admin-tabs" aria-label="Nghiệp vụ chiến dịch">{(Object.keys(tabs) as Tab[]).map(key=><Link key={key} aria-current={key===tab?"true":undefined} href={adminPath(selected.slug,key)+"#cong-viec"}>{tabs[key]}{key==="handoff" && count>0 ? " ("+count+")" : ""}</Link>)}</nav>
         {tab==="overview" && <>
           <div className="admin-money"><Wallet size={20}/><dl className="ledger"><div><dt>Đã nhận</dt><dd>{money(selected.received)}</dd></div><div><dt>Đã chi</dt><dd>{money(selected.spent)}</dd></div><div><dt>Còn lại</dt><dd>{money(selected.received-selected.spent)}</dd></div></dl></div>
           <p>{selected.description}</p>
+          {selected.status==="active"&&<ActionForm action="setPin" slug={selected.slug} label="Lưu vị trí">
+            <PinPicker initial={selected.pin} area={selected.location} demo={!!selected.pin_demo}/>
+          </ActionForm>}
           {selected.status==="draft" && <details className="admin-disclosure" id="duyet"><summary>Chỉnh sửa bản chờ duyệt</summary>
             <ActionForm action="editDraft" slug={selected.slug} label="Lưu thay đổi" numeric={["goal"]}><CampaignFields campaign={selected}/></ActionForm>
           </details>}

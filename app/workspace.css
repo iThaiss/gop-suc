@@ -1,0 +1,98 @@
+/* Workspaces share type sizes, surfaces and focus targets. */
+.staff-report,.admin .hub-admin .panel,.personal-tickets,.private-grid>section{border:1px solid var(--line);border-radius:16px;background:white;padding:18px 22px}
+.staff-report summary,.admin .hub-admin summary{font-size:1rem;cursor:pointer;padding-block:4px;color:var(--forest);font-weight:750}
+.staff-report .report-body{margin-top:18px}
+.report-body h2,.personal-tickets h2,.admin-sidebar h2{font-size:1.25rem;letter-spacing:-.025em}
+.report-body p,.personal-tickets p,.ticket-title span,.account-intro span{font-size:.92rem;color:var(--muted)}
+.report-scroll{overflow-x:auto;margin-block:15px}
+.report-scroll table{width:100%;border-collapse:collapse;font-size:.88rem}
+.report-scroll :is(th,td){text-align:right;padding:12px 10px;border-bottom:1px solid var(--line)}
+.report-scroll th:first-child{text-align:left;max-width:32ch}
+.report-scroll td{white-space:nowrap}
+.report-scroll :is(tfoot,thead){font-weight:800;background:var(--cream)}
+.report-scroll tbody tr:hover{background:var(--sage)}
+.admin .hub-admin{gap:10px;margin:10px 0 16px}
+.admin .coordination-board>header{background:white;color:var(--ink);padding:16px 22px 0}
+.admin .coordination-board>header h2{font-size:1.32rem;margin:0}
+.staff-directory nav{max-height:410px;overflow:auto;overscroll-behavior:contain}
+.staff-filter{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) minmax(100px,.8fr);margin-bottom:12px}
+.staff-filter :is(input,select){width:100%;min-width:0;font-size:.87rem;padding:10px 8px}
+.admin-workspace,#ho-so,#duyet{scroll-margin-top:92px}
+.admin-workspace .admin-tabs{flex-wrap:wrap}
+.admin .admin-workspace .admin-campaign-head{align-items:start}
+.admin .admin-stats span{line-height:1.4}
+.admin .admin-stats strong{margin-bottom:4px}
+.account-intro,.ticket-title,.ticket-filters{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.account-intro{margin-bottom:20px}
+.account-intro>div:nth-child(2){flex:1;min-width:140px}
+.account-avatar{display:grid;place-items:center;border-radius:50%;width:62px;height:62px;background:var(--forest);color:white;font-size:1.7rem;font-weight:800}
+.account-page .account-intro h1{font-size:clamp(1.4rem,3vw,2rem);margin-bottom:3px}
+.account-page .personal-tickets{margin-top:24px}
+.ticket-title{justify-content:space-between;gap:8px;margin-bottom:12px}
+.ticket-filters{gap:6px;margin-bottom:14px}
+.ticket-filters button{padding:10px 13px;background:var(--cream);border-radius:12px;border:0;color:var(--ink);font-size:.89rem;font-weight:700;cursor:pointer;min-height:44px}
+.ticket-filters button[aria-pressed=true]{color:white;background:var(--forest)}
+.ticket-state{flex-shrink:0}
+.mine .ticket-state{color:var(--forest);font-weight:750}
+.mine .ticket-state[data-pending=true]{color:#874400}
+.personal-tickets a.mine:hover,.private-grid a.mine:hover{color:var(--forest);background:#f6fcf9}
+.account-page .private-grid{margin:16px 0;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.private-grid h2{font-size:1.14rem}
+.private-grid p,.private-grid a{font-size:.92rem}
+.member-grid .member-logout{color:#9f2a2a;background:#fff4f4;border:none}
+.chat-panel .chat-examples .button,.chat-mode button{min-height:44px}
+.chat-panel .chat-transcript{overscroll-behavior:contain}
+@media(max-width:760px){
+  .staff-filter :is(input,select){font-size:16px}
+  .account-page .private-grid{grid-template-columns:minmax(0,1fr)}
+  .staff-report,.admin .hub-admin .panel,.personal-tickets,.private-grid>section{padding:14px}
+  .account-intro .button{min-height:44px;padding:8px 12px}
+  .account-avatar{width:44px;height:44px;font-size:1.25rem}
+  .account-intro{gap:8px}
+  .staff-directory nav{max-height:215px}
+  .admin .section-head h1{font-size:1.75rem}
+  .admin .section-head{flex-wrap:wrap}
+  .ticket-filters button{padding:7px 9px;font-size:.83rem}
+  .admin-workspace .admin-tabs a{font-size:.85rem}
+  .admin .coordination-board>header{padding:14px 14px 0}
+}
+@media print{
+  body:has(.staff-report[open]){background:white;padding:0}
+  body:has(.staff-report[open]) :is(.header,footer,.skip,.admin> :not(.staff-report),.staff-report summary,.staff-report button){display:none!important}
+  .admin:has(.staff-report[open]),.staff-report[open]{width:100%;max-width:none;padding:0;margin:0;border:0;box-shadow:none}
+  .staff-report .report-scroll{overflow:visible}
+  .report-scroll table{font-size:9pt}
+  .report-scroll tr{break-inside:avoid}
+  .report-scroll :is(td,th){padding:8px 3px}
+  .report-scroll a{color:black;text-decoration:none}
+}
+.staff-jumps{display:none}
+#danh-sach{scroll-margin-top:86px}
+@media(max-width:900px){
+  .staff-jumps{display:flex;gap:8px;margin:0 0 16px;flex-wrap:wrap}
+  .staff-jumps a{font-size:.85rem;border-radius:12px;padding:12px;background:var(--sage);text-decoration:none;color:var(--forest);font-weight:750}
+}
+@media print{.staff-report .report-scroll th{overflow-wrap:anywhere}.staff-report .report-scroll td{white-space:normal}}
+/* Keep booking controls reachable on short screens. */
+.shift-sheet .ticket,.give-sheet .ticket,.ticket-search~.ticket{border:1px solid var(--line);background:#f4faf6;border-radius:14px;overflow-wrap:anywhere}
+.shift-sheet .ticket>span,.ticket-search~.ticket>span{color:var(--forest);font-weight:650}
+.shift-sheet>.button,.shift-sheet .private-receipt-link .row .button{width:100%}
+.shift-sheet .private-receipt-link .row{display:grid;gap:7px}
+.shift-sheet .dialog-head,.give-sheet .dialog-head{position:sticky;top:-1px;background:white;z-index:1}
+.receipt-code-actions input{font-size:.84rem;letter-spacing:.015em;font-variant-numeric:tabular-nums;min-width:0}
+.receipt-code-actions .row{flex-wrap:wrap;gap:6px}
+.receipt-code-actions .receipt-copy{flex:1;font-size:.85rem}
+.cancel-booking{border:1px solid var(--line);background:white;border-radius:14px;padding:0 16px}
+.cancel-booking summary{padding:14px 0;color:#8f2929}
+.cancel-booking[open]{padding-bottom:16px}
+.ticket-search~[role=status]{background:var(--sage);border-radius:12px;padding:12px 15px}
+@media(max-width:650px){
+  .dialog.shift-sheet{margin:auto auto 0;width:100%;max-width:100%;max-height:94dvh;border-radius:22px 22px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom))}
+  .shift-sheet .dialog-head h2{font-size:1.28rem}
+  .shift-sheet .dialog-head,.give-sheet .dialog-head{top:-18px;padding:10px 0}
+  .receipt-code-actions .receipt-copy{padding:7px 4px}
+}
+.receipt-state{font-weight:800;color:var(--forest)}
+.ticket-search input:not(:placeholder-shown){font-size:clamp(.81rem,3.6vw,1rem)}
+.ticket-search~.ticket .receipt-state{font-size:1.12rem}
+.receipt-code-actions .receipt-copy{white-space:normal}

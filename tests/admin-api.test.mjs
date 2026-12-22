@@ -1,6 +1,7 @@
+import {DatabaseSync as TestDB} from "node:sqlite";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, rmdir, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -37,8 +38,9 @@ test("lưu quản trị, tra cứu và quyền thao tác riêng qua HTTP", { tim
     ORGANIZER_PASSWORD: "external-organizer-test-only",
     OPENROUTER_API_KEY: "external-router-test-only",
   };
+  const secret=randomBytes(32).toString("hex");
   const child = spawn(process.execPath, [require.resolve("next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(port)], {
-    env: previewEnv(foreignEnv, database, origin),
+    env: {...previewEnv(foreignEnv, database, origin),SEPAY_TEST_ACCOUNT:"sandbox",SEPAY_TEST_SECRET:secret},
     stdio: ["ignore", "pipe", "pipe"],
   });
   let log = "";
@@ -72,6 +74,20 @@ test("lưu quản trị, tra cứu và quyền thao tác riêng qua HTTP", { tim
       signal: AbortSignal.timeout(5000),
     });
   }
+  await t.test("SePay Test Mode HTTP",async()=>{
+    const result=await post({action:"contribute",kind:"cash",amount:50000,anonymous:true,slug:"lop-hoc-sau-mua",sepay:true},null,newKey());
+    assert.equal(result.status,201);
+    const {memo,gift,actionToken}=await result.json();
+    assert.equal(actionToken,null);
+    assert.match(memo,/^SEVQR GS[A-F0-9]{16}$/);
+    const body=JSON.stringify({id:1,transferAmount:50000,transferType:"in",accountNumber:"sandbox",content:memo});
+    const time=String(Math.floor(Date.now()/1000));
+    const signature="sha256="+createHmac("sha256",secret).update(time+"."+body).digest("hex");
+    const send=sig=>fetch(origin+"/api/sepay/test",{method:"POST",body,headers:{"Content-Type":"application/json","X-SePay-Timestamp":time,"X-SePay-Signature":sig}});
+    assert.equal((await send("invalid")).status,401);
+    for(let i=0;i<2;i++)assert.deepEqual(await (await send(signature)).json(),{success:true});
+    assert.equal((await (await post({action:"lookup",code:gift.code})).json()).gift.status,"confirmed");
+  });
   async function login(role) {
     const response = await post({ action: "login", role, password: demoPasswords[role] });
     assert.equal(response.status, 200);
@@ -85,11 +101,14 @@ test("lưu quản trị, tra cứu và quyền thao tác riêng qua HTTP", { tim
   const admin = await login("admin");
   const slug = "kiem-thu-luu-quan-tri";
   const title = "Chiến dịch kiểm thử lưu quản trị";
-  const draft = { action: "create", slug, title, description: "Dữ liệu kiểm thử riêng.", category: "Giáo dục", location: "Huế", cover: "school", goal: 100_000 };
+  const draft = { action: "create", pin:"16.45,107.6", slug, title, description: "Dữ liệu kiểm thử riêng.", category: "Giáo dục", location: "Huế", cover: "school", goal: 100_000 };
   assert.equal((await post(draft)).status, 401);
   assert.equal((await post(draft, organizer)).status, 200);
   const adminOnly={...draft,slug:"noi-bo-cua-quan-tri",title:"Bản nháp chỉ quản trị viên xem"};
   assert.equal((await post(adminOnly,admin)).status,200);
+  assert.equal((await post({action:"setPin",slug,pin:"91,180"},organizer)).status,400);
+  assert.notEqual((await post({action:"setPin",slug:adminOnly.slug,pin:"16,108"},organizer)).status,200);
+  assert.equal((await post({action:"setPin",slug,pin:"16.46,107.61"},organizer)).status,200);
   const calendarBase=`${origin}/api/gopsuc/volunteer-calendar`;
   const privateStart=new Date(Date.now()+31*3_600_000).toISOString().slice(0,16);
   assert.equal((await post({action:"addShift",slug:adminOnly.slug,title:"Ca chưa công bố",location:"Điểm nội bộ",startLocal:privateStart,capacity:5},admin)).status,200);
@@ -342,6 +361,118 @@ test("lưu quản trị, tra cứu và quyền thao tác riêng qua HTTP", { tim
   const closedLookup = await (await post({action:"lookup",code:pledge.code,withImpact:true})).json();
   assert.equal(closedLookup.impact.status, "closed");
 
+  await t.test("tài khoản cá nhân: đăng ký, sửa riêng hồ sơ, đổi mật khẩu và tách quyền quản trị",async(t)=>{
+    const url=`${origin}/api/tai-khoan`;
+    const account=(value,cookie,requestOrigin=origin)=>fetch(url,{method:"POST",headers:{origin:requestOrigin,"content-type":"application/json",...(cookie?{cookie}:{})},body:JSON.stringify(value),signal:AbortSignal.timeout(10_000)});
+    const make={action:"register",username:"Ban_Gop_Suc",display_name:"Người góp A",password:"sample-password-2026"};
+    const fields={action:"profile",display_name:"Hồ sơ đã đổi",area:"Huế",about:"Bản nháp chỉ mình xem"};
+    assert.equal((await account(fields)).status,401);
+    assert.equal((await account(make,undefined,"https://other.invalid")).status,403);
+    const first=await account(make);assert.equal(first.status,201);
+    assert.match(first.headers.get("cache-control"),/no-store/);
+    const set=first.headers.get("set-cookie");
+    const cookie=set.split(";")[0];assert.match(set,/HttpOnly/i);assert.match(set,/SameSite=Strict/i);
+    assert.doesNotMatch(await first.text(),/password|token_hash|sample-password|giới thiệu/i);
+    assert.equal((await account({...make,username:"ban_gop_suc"})).status,409);
+    const second=await account({...make,username:"ban_gop_khac",display_name:"Người góp B"});assert.equal(second.status,201);
+    const secondCookie=second.headers.get("set-cookie").split(";")[0];
+    assert.equal((await post({action:"addShift",slug,title:"Không có quyền",location:"Nội bộ",capacity:1,startLocal:"2099-01-01T08:00"},cookie)).status,401);
+    assert.equal((await account(fields,organizer)).status,401);
+    assert.equal((await account({...fields,username:"ban_gop_khac"},cookie)).status,400);
+    const edit=await account(fields,cookie);assert.equal(edit.status,200);
+    assert.deepEqual((await edit.json()).profile,{username:"ban_gop_suc",display_name:fields.display_name,area:fields.area,about:fields.about});
+    const read=async session=>{
+      const response=await fetch(`${origin}/tai-khoan`,{headers:session?{cookie:session}:{}});
+      assert.equal(response.status,200,log);assert.match(response.headers.get("cache-control"),/no-store/);
+      return response.text();
+    };
+    assert.match(await read(cookie),/Hồ sơ đã đổi/);assert.doesNotMatch(await read(secondCookie),/Hồ sơ đã đổi/);assert.doesNotMatch(await read(),/Hồ sơ đã đổi/);
+    const mark={action:"bookmark",slug:"lop-hoc-sau-mua",save:true};
+    assert.equal((await account(mark)).status,401);
+    assert.equal((await account(mark,cookie)).status,200);
+    assert.equal((await account(mark,cookie)).status,200);
+    assert.match(await read(cookie),/Bỏ lưu Góp lại lớp học/);
+    assert.doesNotMatch(await read(secondCookie),/Bỏ lưu Góp lại lớp học/);
+    const giftData={action:"contribute",kind:"cash",slug:mark.slug,amount:20000,anonymous:true,savePrivate:true};
+    const {gift}=await (await post(giftData,cookie,newKey())).json();
+    assert.ok((await read(cookie)).includes(gift.code));
+    assert.ok(!(await read(secondCookie)).includes(gift.code));
+    assert.ok(!(await read()).includes(gift.code));
+    const mine=await post({action:"contribute",kind:"goods",slug:mark.slug,needId:1,amount:3,anonymous:true,savePrivate:true,pointRevision:1},cookie,newKey());
+    assert.equal(mine.status,201);
+    const mineCode=(await mine.json()).gift.code;
+    assert.equal((await post({action:"receive",slug:mark.slug,code:mineCode,actual:2},organizer)).status,200);
+    assert.match(await read(cookie),/2 bộ \(hẹn 3\)/);
+    assert.ok(!(await read(secondCookie)).includes(mineCode));
+    const skipped=await (await post({...giftData,savePrivate:false},cookie,newKey())).json();
+    assert.ok(!(await read(cookie)).includes(skipped.gift.code));
+    assert.equal((await account({...mark,save:false},cookie)).status,200);
+    assert.doesNotMatch(await read(cookie),/Bỏ lưu Góp lại lớp học/);
+    const login={action:"login",username:make.username,password:make.password};
+    await t.test("Xác minh trước khi công bố, phân quyền, hỏi đáp và theo dõi",async()=>{
+      const db=new TestDB(database);
+      try{
+        const hub=async(data,who=cookie,status=200)=>{
+          const res=await fetch(origin+"/api/cong-dong",{method:"POST",headers:{origin,cookie:who,"content-type":"application/json"},body:JSON.stringify(data)});
+          const result=await res.json();
+          assert.equal(res.status,status,data.action+" "+JSON.stringify(result));
+          return result;
+        };
+        await hub({action:"creator",label:"Nhóm thử",bio:"Giúp trẻ đến trường",proof:"minh chứng nội bộ"});
+        const key=db.prepare("select id from creators").get().id;
+        const proposal={action:"propose",title:"Sách cho em",location:"Huế",category:"Giáo dục",goal:5000000,cover:"school",description:"Tặng sách giáo khoa cho học sinh miền núi."};
+        await hub(proposal);
+        const slug=db.prepare("select slug from proposals").get().slug;
+        const approve={action:"review",kind:"proposal",key:slug,approve:true,note:""};
+        await hub(approve,cookie,403);
+        await hub(approve,admin,409);
+        assert.ok(!db.prepare("select slug from campaigns where slug=?").get(slug));
+        await hub({...approve,kind:"creator",key},admin);
+        await hub({...approve,approve:false,note:"Bổ sung điểm nhận"},admin);
+        const revision={...proposal,revision:slug,pin:"16.45,107.59"};
+        const studio=await fetch(origin+"/tao-chien-dich",{headers:{cookie}});
+        assert.match(await studio.text(),/Sửa và gửi lại/);
+        await hub(revision,secondCookie,409);
+        await hub(revision);
+        await hub(revision,cookie,409);
+        await hub(approve,admin);
+        assert.equal(db.prepare("select pin from campaigns where slug=?").get(slug).pin,revision.pin);
+        await hub(approve,admin,409);
+        await hub({action:"follow",slug,enable:true},secondCookie);
+        const news={action:"news",slug,title:"Đã chuyển sách",body:"Sách đã đến trường."};
+        await hub(news,secondCookie,409);
+        await hub(news);
+        assert.match(await read(secondCookie),/Đã chuyển sách/);
+        await hub({action:"read"},secondCookie);
+        await hub({action:"comment",slug,body:"Ngày nào?"},secondCookie);
+        const id=db.prepare("select id from discussion").get().id;
+        await hub({action:"comment",slug,body:"Thứ hai nhé",parent:id});
+        const page=()=>fetch(origin+"/chien-dich/"+slug).then(r=>r.text());
+        assert.match(await page(),/Thứ hai nhé/);
+        await hub({action:"hide",id},admin);
+        assert.doesNotMatch(await page(),/Thứ hai nhé/);
+        await hub({action:"audit",slug},cookie,403);
+        await hub({action:"audit",slug},admin);
+        const reset=await account({action:"makeRecovery",password:make.password},secondCookie);
+        const recovery=(await reset.json()).recovery;
+        const request={action:"recover",recovery,password:"replacement-password-2026",username:"ban_gop_khac"};
+        assert.equal((await account(request)).status,200);
+        assert.equal((await account(fields,secondCookie)).status,401);
+        assert.ok(!(await account(request)).ok);
+      }finally{db.close()}
+    });
+    const another=await account(login);assert.equal(another.status,200);
+    const anotherCookie=another.headers.get("set-cookie").split(";")[0];
+    const change={action:"password",current:make.password,next:"updated-demo-password-2026"};
+    assert.equal((await account({...change,current:"wrong-password-for-test"},cookie)).status,400);
+    const changed=await account(change,cookie);assert.equal(changed.status,200);
+    const newCookie=changed.headers.get("set-cookie").split(";")[0];assert.notEqual(newCookie,cookie);
+    assert.equal((await account(fields,cookie)).status,401);assert.equal((await account(fields,anotherCookie)).status,401);
+    assert.equal((await account(login)).status,401);assert.equal((await account({...login,password:change.next})).status,200);
+    assert.equal((await account({action:"logout"},newCookie)).status,200);
+    assert.equal((await account(fields,newCookie)).status,401);
+  });
+
   await t.test("điểm nhận đổi, đợt bàn giao, điểm danh và liên kết công khai",async()=>{
     const ops="van-hanh-kiem-thu",base=`${origin}/chien-dich/${ops}`;
     assert.equal((await post({...draft,slug:ops,title:"Điểm nhận và bàn giao"},organizer)).status,200);
@@ -395,8 +526,11 @@ test("lưu quản trị, tra cứu và quyền thao tác riêng qua HTTP", { tim
     html=await shiftPage.text();
     const shiftIds=[...html.matchAll(/id="ca-(\d+)"/g)].map(value=>Number(value[1]));
     assert.equal(shiftIds.length,2,`Expected two future shifts: ${html.includes("Ca mở điểm danh")} · ${html.includes("Góp thời gian")}\n${log}`);
-    const book=async shiftId=>{const r=await post({action:"bookVolunteer",slug:ops,shiftId},undefined,undefined,"203.0.113.42");assert.equal(r.status,201);return r.json();};
+    const member=(await fetch(origin+"/api/tai-khoan",{method:"POST",headers:{origin,"content-type":"application/json"},body:JSON.stringify({action:"register",username:"test_volunteer",password:"sample-password-2026",display_name:"Tình nguyện viên"})})).headers.get("set-cookie").split(";")[0];
+    const book=async shiftId=>{const r=await post({action:"bookVolunteer",slug:ops,shiftId,savePrivate:true},member,undefined,"203.0.113.42");assert.equal(r.status,201);return r.json();};
     const current=await book(shiftIds[0]),future=await book(shiftIds[1]);
+    const cert=async(cookie)=>fetch(origin+"/chung-nhan/"+current.booking.code,{headers:{cookie}}).then(r=>r.text());
+    assert.doesNotMatch(await cert(member),/CHỨNG NHẬN TÌNH NGUYỆN/);
     const check={action:"checkInVolunteer",slug:ops,code:current.booking.code};
     assert.equal((await post(check)).status,401);
     assert.equal((await post({...check,slug},organizer)).status,409);
@@ -404,6 +538,8 @@ test("lưu quản trị, tra cứu và quyền thao tác riêng qua HTTP", { tim
     assert.equal((await post({action:"cancelVolunteer",code:future.booking.code,actionToken:future.actionToken})).status,200);
     assert.equal((await post({...check,code:future.booking.code},organizer)).status,409);
     const attendance=await post(check,organizer);assert.equal(attendance.status,200);
+    assert.match(await cert(member),/CHỨNG NHẬN TÌNH NGUYỆN/);
+    assert.doesNotMatch(await cert(admin),/CHỨNG NHẬN TÌNH NGUYỆN/);
     const signed=await attendance.json();assert.ok(signed.booking.checked_in_at);assert.equal(signed.duplicate,false);
     assert.equal((await (await post(check,organizer)).json()).duplicate,true);
     assert.equal((await post({action:"cancelVolunteer",code:current.booking.code,actionToken:current.actionToken})).status,409);

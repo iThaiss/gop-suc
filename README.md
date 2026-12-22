@@ -11,6 +11,8 @@ npm ci
 npm run dev
 ```
 
+Trên bản live, `/quan-tri` dùng mật khẩu riêng của từng vai trò. Có thể dán nguyên dòng `Quản trị viên: …` hoặc `Người tổ chức: …` từ tệp riêng. Không đưa mật khẩu thật vào repo.
+
 Mở [localhost:3100](http://localhost:3100). Ở **Trang quản trị**, dùng `gopsuc-organizer-demo` cho người tổ chức hoặc `gopsuc-admin-demo` cho quản trị viên. Hai mật khẩu mẫu dành cho môi trường phát triển và lệnh tập bảo vệ cục bộ. Để chạy production thông thường, đặt hai mật khẩu riêng khác nhau dài ít nhất 12 ký tự trong `.env.local` rồi chạy `npm run build` và `npm start`. Xem `.env.example`.
 
 SQLite tạo dữ liệu mẫu ở `.data/gopsuc.sqlite` trong lần chạy đầu. Để có dữ liệu demo mới mà vẫn giữ lần chạy trước, đặt `DATABASE_FILE` thành đường dẫn đến một tệp SQLite mới. Dùng ổ đĩa bền vững nếu host. Với địa chỉ HTTPS hoặc khi truy cập từ máy khác, đặt `SITE_URL` đúng địa chỉ dùng để mở web. QR chỉ mở phiếu demo. Website không kết nối ngân hàng hay nhận tiền thật.
@@ -28,7 +30,7 @@ Trong project Vercel, thêm `DATABASE_URL`, `SITE_URL` (địa chỉ HTTPS chín
 | Phần | Nơi đọc mã | Quy tắc |
 |---|---|---|
 | Giao diện và chia sẻ | `app/chien-dich`, `components/client.tsx` | Trang chiến dịch và cập nhật có URL riêng, ảnh Open Graph; hộp chia sẻ có nút Facebook, sao chép và menu chia sẻ nếu thiết bị hỗ trợ. |
-| Bản đồ khám phá | `components/campaign-map.tsx`, `lib/campaign-map.ts` | Bản đồ và danh sách cùng dùng bộ lọc tìm chiến dịch. Ghim biểu thị khu vực tham chiếu, không phải nơi giao thực tế; khu vực chưa có ghim vẫn xem được. Đường bờ [Natural Earth 1:50m](https://www.naturalearthdata.com/downloads/50m-physical-vectors/) có sẵn trong mã, không cần dịch vụ bản đồ bên ngoài. |
+| Bản đồ khám phá | `components/campaign-map.tsx`, `lib/campaign-map.ts` | Bản đồ và danh sách cùng dùng bộ lọc tìm chiến dịch. Mặc định hiển thị ghim ảnh qua Leaflet và OpenStreetMap. Bấm ghim để xem số tiền đã nhận và mở chiến dịch. Chọn vùng để đổi khung nhìn và danh sách, không gửi mã phiếu hay địa chỉ cá nhân cho bản đồ. Vị trí chỉ để tham khảo, không phải địa chỉ bàn giao. |
 | Góp nhanh từ kết quả | `components/discovery-actions.tsx`, `lib/discovery.ts` | Chọn tiền mô phỏng, hiện vật hoặc tình nguyện. Bộ lọc giữ nguyên khi đổi giữa danh sách và bản đồ. Bấm một nhu cầu hoặc ca còn chỗ để mở đúng biểu mẫu; hạn mức được kiểm tra lại khi gửi. |
 | Lịch tình nguyện | `app/lich-tinh-nguyen`, `lib/volunteer-agenda.ts` | Duyệt tuần, ngày và khu vực theo giờ Việt Nam. Chỉ hiện ca công khai, chưa bắt đầu và còn chỗ. Chọn ca chỉ mở biểu mẫu, không tự giữ chỗ. |
 | Tiền và hiện vật | `app/api/gopsuc/route.ts`, `lib/db.ts` | Kiểm tra đầu vào và cập nhật trong giao dịch cơ sở dữ liệu ở máy chủ. Xác nhận tiền lặp chỉ cộng một lần. Lịch hẹn giữ chỗ hiện vật và ghi số thực nhận riêng. |
@@ -47,18 +49,22 @@ Trong project Vercel, thêm `DATABASE_URL`, `SITE_URL` (địa chỉ HTTPS chín
 | Lưu phiếu trên thiết bị | `components/saved-receipts.tsx`, `lib/saved-receipts.ts` | Người dùng chủ động lưu tối đa 12 mã tra cứu. Chỉ mã xem và loại phiếu được lưu trên trình duyệt; không lưu khóa thao tác, số tiền, lời nhắn hoặc tên. Mở lại trong mục Tra cứu. Bỏ lưu không hủy phiếu. |
 | Ảnh bàn giao | `lib/update-image.ts`, `app/api/gopsuc/photos` | Người tổ chức có thể thêm một ảnh JPEG, PNG hoặc WebP vào bài cập nhật. Máy chủ giới hạn 4 MB, nén thành WebP tối đa 1280 px, loại metadata rồi lưu cùng bài. Ảnh của chiến dịch chờ duyệt chưa có URL truy cập công khai. |
 | Trợ lý tìm cách góp | `lib/match.ts`, `lib/assist.ts`, `components/giving-assistant.tsx` | Tách câu tiếng Việt thành các nhóm hiện vật, số lượng, khu vực, ngày/buổi tình nguyện và số tiền mô phỏng. Có thể sửa điều kiện và tìm lại. Máy chủ chỉ trả nhu cầu/công việc đang mở, chặn sai đơn vị và số hiện vật gợi ý không vượt phần còn nhận. |
+| Chatbot hỏi tiếp | `/tro-ly`, `app/api/tro-ly`, `lib/chat.ts` | Hỏi tiếp để đổi khu vực, số lượng hoặc lịch; xem thẻ lấy từ dữ liệu công khai. Khi bật Dùng AI, chatbot gửi tối đa 5 câu gần nhất, 3 phản hồi và dữ liệu công khai của chiến dịch đến OpenRouter để soạn câu trả lời. Nếu không có key hoặc AI lỗi thì dùng tra cứu cục bộ. Chat ở trong tab, không lưu vào tài khoản, không tự tạo phiếu. |
+| Tài khoản cá nhân | `/tai-khoan`, `app/api/tai-khoan`, `lib/member-account.server.ts` | Đăng ký bằng tên đăng nhập, chỉnh sửa tên hiển thị, khu vực và giới thiệu riêng. Phiên qua cookie HttpOnly; đăng xuất thu hồi phiên, đổi mật khẩu thu hồi mọi phiên cũ. Không cấp quyền quản trị hoặc tự liên kết phiếu. Demo chưa có đặt lại mật khẩu qua email. |
 
-Trợ lý dùng bộ phân loại dựa trên độ tương đồng với câu mẫu kết hợp quy tắc số lượng/lịch, chạy trên máy chủ Góp Sức và không gửi câu hỏi ra ngoài. Đây là AI theo phạm vi hẹp, không phải chatbot tạo sinh, không cần khóa API. Nếu không rõ số lượng hoặc lịch, trợ lý cho sửa điều kiện thay vì cam kết đã giữ chỗ. Bộ lọc ngày và buổi áp dụng cho giờ bắt đầu ca tình nguyện; giờ nhận hiện vật vẫn hiển thị theo nội dung ban tổ chức nhập. Bản đồ án kế thừa luồng QR, số tiền nhanh, ẩn danh, công khai giao dịch và ảnh cập nhật từ ý tưởng A1K45. Mã trên repo này là bản đồ án riêng với dữ liệu demo, chức năng hiện vật, quản trị đa chiến dịch, tra cứu, chia sẻ và AI được triển khai cho đề tài mới.
+Chế độ Tra nhanh dùng bộ phân loại dựa trên độ tương đồng với câu mẫu kết hợp quy tắc số lượng/lịch, chạy trên máy chủ Góp Sức và không gửi câu hỏi ra ngoài. Đây là AI theo phạm vi hẹp, không phải chatbot tạo sinh, không cần khóa API. Nếu không rõ số lượng hoặc lịch, trợ lý cho sửa điều kiện thay vì cam kết đã giữ chỗ. Bộ lọc ngày và buổi áp dụng cho giờ bắt đầu ca tình nguyện; giờ nhận hiện vật vẫn hiển thị theo nội dung ban tổ chức nhập. Bản đồ án kế thừa luồng QR, số tiền nhanh, ẩn danh, công khai giao dịch và ảnh cập nhật từ ý tưởng A1K45. Mã trên repo này là bản đồ án riêng với dữ liệu demo, chức năng hiện vật, quản trị đa chiến dịch, tra cứu, chia sẻ và AI được triển khai cho đề tài mới.
 
 ### Bật hỗ trợ AI mở rộng (tùy chọn)
 
 1. Tạo một key riêng ở [OpenRouter](https://openrouter.ai/settings/keys), đặt trần chi tiêu nhỏ (ví dụ 1 USD để thử). Không dùng lại key đã chia sẻ qua chat, kiểm tra hạn mức trước khi bật.
 2. Đặt `OPENROUTER_API_KEY` dưới dạng biến bí mật của môi trường Production trên Vercel và triển khai lại. Không dùng `NEXT_PUBLIC_`. `OPENROUTER_MODEL` không bắt buộc; mặc định `google/gemini-3.1-flash-lite`. Mô hình thay thế phải hỗ trợ đầu ra có cấu trúc, và yêu cầu chỉ được gửi tới endpoint đáp ứng điều kiện lưu giữ dữ liệu và giá trong mã.
-3. Mở trang chủ, nhập một câu thử không chứa thông tin cá nhân, bấm **Nhờ AI đọc câu này**, kiểm tra điều kiện và bấm **Xác nhận điều kiện và tìm**. AI chỉ bóc tách câu hỏi; không được cung cấp dữ liệu nội bộ hay quyền thao tác. Việc tìm, kiểm tra sức chứa và giữ chỗ vẫn do Góp Sức xử lý theo luồng cũ.
+3. Mở `/tro-ly`, mở phần bộ lọc nâng cao, nhập một câu thử không chứa thông tin cá nhân, bấm **Nhờ AI đọc câu này**, kiểm tra điều kiện và bấm **Xác nhận điều kiện và tìm**. AI chỉ bóc tách câu hỏi; không được cung cấp dữ liệu nội bộ hay quyền thao tác. Việc tìm, kiểm tra sức chứa và giữ chỗ vẫn do Góp Sức xử lý theo luồng cũ.
 
-**Tìm gợi ý** và bộ lọc thủ công vẫn chạy cục bộ trên máy chủ Góp Sức. Chỉ bước người dùng chủ động chọn AI gửi câu hỏi tới OpenRouter. Có kiểm tra các dạng thông tin riêng tư phổ biến nhưng không thể phát hiện tất cả: người dùng không nên nhập tên, số điện thoại, mã phiếu hoặc địa chỉ nhà. Hỗ trợ AI giới hạn 4 lần/phút theo IP và 25 lần/ngày theo giờ Việt Nam cho cả web. Khi hết hạn mức, lỗi hoặc phản hồi quá chậm, bộ lọc cục bộ tiếp tục hoạt động. Xóa biến khóa và triển khai lại để tắt tính năng. `preview:clean` và kiểm thử tự động không sử dụng key thật.
+**Tìm gợi ý** và bộ lọc thủ công vẫn chạy cục bộ trên máy chủ Góp Sức. Chỉ bước người dùng chủ động chọn AI gửi câu hỏi tới OpenRouter. Có kiểm tra các dạng thông tin riêng tư phổ biến nhưng không thể phát hiện tất cả: người dùng không nên nhập tên, số điện thoại, mã phiếu hoặc địa chỉ nhà. Bộ lọc nâng cao, viết nháp và rà soát dùng chung 4 lần/phút theo IP và 25 lần/ngày theo giờ Việt Nam. Chatbot không dùng ngân sách này, chỉ chống spam 30 yêu cầu/phút theo IP. Cần đặt trần chi tiêu trên khóa OpenRouter để kiểm soát chi phí. Khi hết hạn mức, lỗi hoặc phản hồi quá chậm, bộ lọc cục bộ tiếp tục hoạt động. Xóa biến khóa và triển khai lại để tắt tính năng. `preview:clean` và kiểm thử tự động không sử dụng key thật.
 
 Trần mô phỏng là 1.000–1.000.000.000 ₫ mỗi phiếu. Ví dụ “Tôi có 20 tỉ” được xử lý cục bộ: giải thích giới hạn, vẫn hiển thị chiến dịch và để người dùng tự nhập một số hợp lệ. Không gọi AI, không chia khoản và không tạo phiếu tự động.
+
+Chatbot và bộ lọc mở rộng dùng chung hạn mức AI. Để triển khai bản có mục Tài khoản, máy chủ PostgreSQL phải áp dụng migration `member_accounts` trước khi thay bản Vercel. Hai bảng tài khoản nằm trong schema riêng, không cấp quyền truy cập cho khách qua Data API. Nếu tự host sau proxy đáng tin cậy, chỉ đặt `GOPSUC_TRUST_PROXY=1` khi proxy ghi đè `X-Forwarded-For`; Vercel dùng địa chỉ do Vercel cung cấp.
 
 Chạy `node scripts/benchmark-assist.mjs` để chấm bộ lọc cục bộ trên 30 câu giả lập (phủ định, nhiều ý, số lượng, ngày tương đối và món không hỗ trợ). Chỉ thêm `--openrouter` nếu chủ động muốn so với mô hình thực bằng key thử nghiệm đã được nạp an toàn vào môi trường: chế độ này gọi API tối đa 30 lần và có thể tốn credit. Các câu thử không phải dữ liệu từ người dùng.
 
@@ -90,3 +96,9 @@ Có thể kiểm tra giao diện ở 360, 768 và 1440 px bằng `node tests/bro
 - [shadcn/ui](https://github.com/shadcn-ui/ui) cho tham khảo bố cục biểu mẫu, [Lucide](https://github.com/lucide-icons/lucide) cho biểu tượng và [React Share](https://github.com/nygardk/react-share) cho nút Facebook.
 
 Ảnh minh họa do ImageGen tích hợp tạo cho bản demo. Prompt và tệp tương ứng nằm trong [tài liệu ảnh](docs/images.md).
+
+## Của tôi và khám phá chiến dịch
+
+Trang chủ tìm theo tên, địa điểm, nhu cầu và ca. Người dùng có thể tham gia không đăng nhập. Khi đăng nhập, nút đánh dấu lưu chiến dịch, còn ô “Lưu phiếu riêng” gắn mã xem với tài khoản trong cùng giao dịch tạo phiếu. Không nhập lại phiếu cũ tự động. Lưu trên trình duyệt trong Tra phiếu là chức năng độc lập; không đồng bộ khóa thao tác.
+
+Trước khi triển khai bản này lên PostgreSQL cần áp dụng `supabase/migrations/20261214144212_member_library.sql` sau migration tài khoản. SQLite tạo bảng khi khởi động. Không dùng dữ liệu hoặc khóa SePay thật khi chạy thử. Xem [hướng dẫn Test Mode](docs/sepay-test.md).
