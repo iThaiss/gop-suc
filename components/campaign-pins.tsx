@@ -69,18 +69,23 @@ export function CampaignPins({items}:{items:Pin[]}){
       const layer=L.layerGroup().addTo(view);
       function layout(){
         layer.clearLayers();
+        const zoom=view.getZoom();
+        const wide=zoom>=9;
+        const stepX=wide?46:18, stepY=wide?48:18;
+        const offsets=wide?[0,-46,46]:[0,-20,-10];
         const used:import("leaflet").Point[]=[];
         for(const {point,item} of pins){
           const pos=view.latLngToLayerPoint(point);
           let offset=0,row=0;
-          for(let k=1;used.some(p=>Math.abs(p.x-pos.x-offset)<47&&Math.abs(p.y-pos.y+row*51)<50);k++){
-            offset=[0,-49,49][k%3];row=Math.floor(k/3);
+          for(let k=1;used.some(p=>Math.abs(p.x-pos.x-offset)<stepX&&Math.abs(p.y-pos.y+row*stepY)<stepY);k++){
+            offset=offsets[k%3];row=Math.floor(k/3);
           }
-          used.push(pos.add([offset,-row*51]));
+          used.push(pos.add([offset,-row*stepY]));
           const photo=new Image();
           photo.src=item.photo;photo.alt="";photo.draggable=false;
-          const icon=L.divIcon({className:"campaign-pin",html:photo,iconSize:[44,46],
-            iconAnchor:[22-offset,46+row*51],popupAnchor:[offset,-46-row*51]});
+          const size=wide?44:38, height=wide?46:40;
+          const icon=L.divIcon({className:"campaign-pin",html:photo,iconSize:[size,height],
+            iconAnchor:[size/2-offset,height+row*stepY],popupAnchor:[offset,-height-row*stepY]});
           const marker=L.marker(point,{icon,title:item.title,riseOnHover:true}).addTo(layer);
           marker.getElement()?.setAttribute("aria-label",item.location+" · "+item.title);
           const popup=card(item);

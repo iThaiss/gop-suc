@@ -239,8 +239,13 @@ body:has(.ticket-search,.account-page,#staff-password,.admin-workspace){backgrou
 .agenda-days button[aria-pressed="true"] .agenda-date-count.has-shifts{background:#ffffff30;color:white}
 .agenda-filters{align-items:center;border-top:1px solid var(--line);background:#fafcfb}
 .agenda-quick-pills button{min-height:40px;padding:0 12px}
-.agenda-region-select{display:inline-flex;align-items:center;gap:8px;margin:0}
+.agenda-region-select{display:inline-flex;align-items:center;gap:8px;margin:0;white-space:nowrap}
+.agenda-region-select span{white-space:nowrap}
 .agenda-region-select select{margin:0;min-height:40px;padding:5px 10px;font-weight:700}
+.agenda-days button>span{white-space:nowrap}
+.dialog{background:#ffffff!important}
+.dialog::backdrop{background:rgba(9,36,28,.46);backdrop-filter:blur(2px)}
+@media(min-width:901px){.atlas-tabs{gap:8px}.atlas-tabs button{padding:7px 14px;white-space:nowrap}}
 .agenda-project strong{color:var(--ink)}
 .shift-ticket-preview{display:grid;gap:6px}
 .shift-ticket-preview span{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:.9rem}

@@ -55,7 +55,7 @@ export function VolunteerAgenda({entries,today}:{entries:AgendaShift[];today:num
           const isToday=day===today;
           return <button type="button" key={day} disabled={day<today} aria-pressed={day===selectedDay} data-day={agendaDayKey(day)} data-today={isToday||undefined} data-has={count>0||undefined}
             aria-label={`${label}${isToday?", hôm nay":""}, ${count} ca còn chỗ`} onClick={()=>change(region,week,day)}>
-            <span>{dayNames[i]}{isToday?" · Nay":""}</span>
+            <span>{dayNames[i]}</span>
             <strong>{Number(agendaDayKey(day).slice(-2))}</strong>
             <span className={count?"agenda-date-count has-shifts":"agenda-date-count"}>{count?`${count} ca`:"–"}</span>
           </button>;
