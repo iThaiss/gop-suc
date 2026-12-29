@@ -3,7 +3,8 @@ import {SaveTicket} from "./member-tools";
 
 import { createContext, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Copy, Heart, Package, Share2, X } from "lucide-react";
+import Link from "next/link";
+import { CalendarDays, ClipboardPaste, Copy, Heart, Package, Search, Share2, Sparkles, UserRound, X } from "lucide-react";
 import { FacebookShareButton } from "react-share";
 import { MAX_DEMO_CASH, MIN_DEMO_CASH, money, vietnamTime, type Campaign, type CampaignImpact, type Need, type Receipt, type VolunteerBooking } from "../lib/domain";
 import { parseReceiptLink, receiptAccessFromFragment, receiptPath } from "../lib/receipt-access";
@@ -105,7 +106,7 @@ export function Give({allowTest,campaign, needs, initialNeed, initialAmount, ini
   const [kind,setKind]=useState<"cash"|"goods">("cash");
   const [needId,setNeedId]=useState(initialNeed ?? needs[0]?.id ?? 0);
   const [amount,setAmount]=useState("50000");
-  const [anonymous,setAnonymous]=useState(true);
+  const [anonymous,setAnonymous]=useState(false);
   const [gift,setGift]=useState<Receipt>();
   const [qr,setQr]=useState<string>();
   const [actionToken,setActionToken]=useState<string|null>(null);
@@ -120,7 +121,7 @@ export function Give({allowTest,campaign, needs, initialNeed, initialAmount, ini
   const open=(next:"cash"|"goods", itemId?:number)=>{
     if (busy) return;
     if (next==="goods") setNeedId(itemId??availableNeeds[0]?.id??0);
-    setKind(next);setSepay(false);setMemo(undefined);setAnonymous(true);setGift(undefined);setQr(undefined);setActionToken(null);setError("");setAmount(next==="cash"?"50000":"1");
+    setKind(next);setSepay(false);setMemo(undefined);setAnonymous(false);setGift(undefined);setQr(undefined);setActionToken(null);setError("");setAmount(next==="cash"?"50000":"1");
     dialog.current?.showModal();
     setDialogOpen(true);
   };
@@ -169,9 +170,11 @@ export function Give({allowTest,campaign, needs, initialNeed, initialAmount, ini
   async function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();setBusy(true);setError("");
     const form=new FormData(event.currentTarget);
+    const enteredName=String(form.get("name")??"").trim();
+    const hideName=anonymous||!enteredName;
     try {
       const data={action:"contribute",savePrivate:form.has("savePrivate"),sepay:kind==="cash"&&sepay||undefined,slug:campaign.slug,kind,amount:Number(amount),needId:kind==="goods"?selected?.id:undefined,
-        pointRevision:kind==="goods"&&selected?selected.point_revision??0:undefined,anonymous,name:form.get("name")??undefined,note:form.get("note")??undefined};
+        pointRevision:kind==="goods"&&selected?selected.point_revision??0:undefined,anonymous:hideName,name:hideName?undefined:enteredName,note:form.get("note")??undefined};
       const attempt=requestAttempt(data,submitAttempt.current);
       submitAttempt.current=attempt;
       const result=await api<{gift:Receipt;memo?:string;qr:string|null;actionToken:string|null}>(data,undefined,attempt.key);
@@ -202,12 +205,12 @@ export function Give({allowTest,campaign, needs, initialNeed, initialAmount, ini
       </> : <form className="form" onSubmit={submit}>
         {kind==="cash" ? <>
           <small className="test-hint">Môi trường thử nghiệm · Xác nhận nhanh không trừ tiền.</small>
-          {allowTest&&<label className="check"><input type="checkbox" checked={sepay} onChange={e=>setSepay(e.target.checked)}/> Dùng SePay Test Mode</label>}
           <div className="quick">{[20000,50000,100000,200000,500000].map(n=><button key={n} type="button" aria-pressed={Number(amount)===n} onClick={()=>setAmount(String(n))}>{n/1000}k</button>)}</div>
           <label>Số tiền (₫)<input inputMode="numeric" placeholder="Nhập số tiền khác" type="number" min={MIN_DEMO_CASH} max={MAX_DEMO_CASH} value={amount} onChange={e=>setAmount(e.target.value)} required/></label>
+          {!anonymous && <label>Tên hiển thị (để trống nếu muốn ẩn danh)<input name="name" maxLength={60} placeholder="Ví dụ: Nguyễn Văn A"/></label>}
           <label className="check"><input type="checkbox" checked={anonymous} onChange={e=>setAnonymous(e.target.checked)}/> Ẩn tên trên trang công khai</label>
-          {!anonymous && <label>Tên hiển thị<input name="name" maxLength={60} required/></label>}
-          <label>Lời nhắn công khai (không bắt buộc)<textarea rows={2} name="note" maxLength={240}/></label>
+          <label>Lời nhắn công khai (không bắt buộc)<textarea rows={2} name="note" maxLength={240} placeholder="Lời chúc hoặc nhắn gửi tới chiến dịch…"/></label>
+          {allowTest&&<details className="sepay-opt"><summary>Tùy chọn thanh toán qua SePay</summary><label className="check"><input type="checkbox" checked={sepay} onChange={e=>setSepay(e.target.checked)}/> Tạo mã chuyển khoản SePay Test Mode</label></details>}
         </> : <>
           <label>Hiện vật<select value={selected?.id??0} onChange={e=>{setNeedId(Number(e.target.value));setAmount("1");}}>{!selected&&<option value={0}>Chọn một hiện vật còn nhận</option>}{availableNeeds.map(n=><option key={n.id} value={n.id}>{n.name}</option>)}</select></label>
           {selected && <><label>Số lượng ({selected.unit})<input type="number" min={1} max={selected.target-selected.received-selected.pledged} value={amount} onChange={e=>setAmount(e.target.value)} required/></label><p>Còn nhận hẹn {selected.target-selected.received-selected.pledged} {selected.unit}.</p><HandoffPoint point={selected} fallback={selected.handoff} compact/></>}
@@ -220,7 +223,7 @@ export function Give({allowTest,campaign, needs, initialNeed, initialAmount, ini
   </GivingContext.Provider>;
 }
 
-export function Lookup({initialCode}: {initialCode:string}) {
+export function Lookup({initialCode,sampleCode,loggedIn=false}: {initialCode:string;sampleCode?:string;loggedIn?:boolean}) {
   const [code,setCode]=useState(initialCode);
   const [gift,setGift]=useState<Receipt>();
   const [booking,setBooking]=useState<VolunteerBooking>();
@@ -257,7 +260,25 @@ export function Lookup({initialCode}: {initialCode:string}) {
       .finally(()=>{ if (!controller.signal.aborted) setBusy(false); });
     return ()=>controller.abort();
   },[initialCode]);
-  async function process(confirm=false) {
+  function applyRawInput(raw:string):string|null {
+    const text=raw.trim();
+    const link=parseReceiptLink(text,location.origin);
+    if(link){
+      pasted.current=link.token?{code:link.code,token:link.token}:null;
+      setCode(link.code);setError("");setStatus(link.token?"Đã nhận liên kết riêng. Bấm Tra cứu để mở phiếu.":"");
+      setBooking(undefined);setGift(undefined);setImpact(undefined);
+      return link.code;
+    }
+    if(text.includes("://")||text.includes("#k=")){
+      setError("Hãy dùng đúng liên kết phiếu của Góp Sức hoặc mã phiếu 32 ký tự.");
+      return null;
+    }
+    const clean=text.toLowerCase();
+    pasted.current=null;setStatus("");setError("");setCode(clean);
+    setBooking(undefined);setGift(undefined);setImpact(undefined);
+    return clean;
+  }
+  async function process(confirm=false,overrideCode?:string) {
     setBusy(true);setError("");setStatus("");
     if (!confirm) {setGift(undefined);setBooking(undefined);setImpact(undefined);}
     try {
@@ -268,8 +289,9 @@ export function Lookup({initialCode}: {initialCode:string}) {
         const latest=await api<LookupResult>({action:"lookup",code:gift.code,withImpact:true}).catch(()=>null);
         setImpact(latest?.impact);
       } else {
-        const requested=code.trim().toLowerCase();
-        if(!/^[a-f0-9]{32}$/.test(requested))throw new Error("Mã phiếu gồm 32 ký tự. Hãy sao chép lại mã trên phiếu.");
+        const requested=(overrideCode??code).trim().toLowerCase();
+        if(!requested) throw new Error("Hãy dán mã phiếu 32 ký tự hoặc liên kết phiếu cần tra cứu.");
+        if(!/^[a-f0-9]{32}$/.test(requested))throw new Error(`Mã phiếu gồm đúng 32 ký tự chữ và số a–f (hiện tại: ${requested.length}/32 ký tự).`);
         if(pasted.current?.code===requested){
           lastLinkAccess.current=pasted.current;
           pasted.current=null;
@@ -280,19 +302,49 @@ export function Lookup({initialCode}: {initialCode:string}) {
       }
     }catch(err){setError(getError(err));}finally{setBusy(false);}
   }
-  return <><form className="form ticket-search" onSubmit={event=>{event.preventDefault();void process();}}><label>Mã tra cứu<input placeholder="Dán mã hoặc liên kết phiếu" disabled={busy} value={code}
-      onPaste={event=>{
-        const text=event.clipboardData.getData("text").trim();
-        const link=parseReceiptLink(text,location.origin);
-        if(link){
-          event.preventDefault();
-          pasted.current=link.token?{code:link.code,token:link.token}:null;
-          setCode(link.code);setError("");setStatus(link.token?"Đã nhận liên kết riêng. Bấm Tra cứu để mở phiếu.":"");
-          setBooking(undefined);setGift(undefined);setImpact(undefined);
-        }else if(text.includes("://")||text.includes("#k=")){
-          event.preventDefault();setError("Hãy dùng liên kết phiếu của Góp Sức hoặc mã tra cứu.");
-        }
-      }} onChange={e=>{pasted.current=null;setStatus("");setError("");setCode(e.target.value);setGift(undefined);setBooking(undefined);setImpact(undefined)}} required autoComplete="off" spellCheck={false}/></label><small>Tra khoản góp, lịch bàn giao hoặc ca tình nguyện bằng mã trên phiếu.</small><button disabled={busy} className="button">{busy?"Đang xử lý…":"Tra cứu"}</button></form>
+  const trimmed=code.trim();
+  const validFormat=/^[a-fA-F0-9]{32}$/.test(trimmed);
+  return <>
+    <form className="form ticket-search" noValidate onSubmit={event=>{event.preventDefault();void process();}}>
+      <div className="lookup-label-row">
+        <label htmlFor="lookup-code-input">Mã phiếu hoặc liên kết</label>
+        <span className={validFormat?"lookup-count ok":"lookup-count"}>{validFormat?"✓ Đúng định dạng 32 ký tự":trimmed?`${trimmed.length}/32 ký tự`:"Mã gồm 32 ký tự (0–9, a–f)"}</span>
+      </div>
+      <div className="lookup-bar">
+        <div className="lookup-input-wrap">
+          <Search size={18} aria-hidden="true" className="lookup-icon"/>
+          <input id="lookup-code-input" placeholder="Dán mã 32 ký tự hoặc đường dẫn /tra-cuu?ma=…" disabled={busy} value={code}
+            onPaste={event=>{
+              const text=event.clipboardData.getData("text").trim();
+              const link=parseReceiptLink(text,location.origin);
+              if(link||text.includes("://")||text.includes("#k=")){
+                event.preventDefault();
+                applyRawInput(text);
+              }
+            }}
+            onChange={e=>{pasted.current=null;setStatus("");setError("");setCode(e.target.value);setGift(undefined);setBooking(undefined);setImpact(undefined)}}
+            autoComplete="off" spellCheck={false}/>
+          {code ? <button type="button" className="lookup-tool" aria-label="Xóa mã đã nhập" disabled={busy} onClick={()=>{pasted.current=null;setCode("");setError("");setStatus("");setGift(undefined);setBooking(undefined);setImpact(undefined);}}><X size={16}/></button>
+            : <button type="button" className="lookup-tool paste" disabled={busy} onClick={async()=>{
+                try {
+                  const clip=await navigator.clipboard.readText();
+                  if(!clip.trim()){setError("Bộ nhớ tạm đang trống. Hãy sao chép mã phiếu trước.");return;}
+                  const parsed=applyRawInput(clip);
+                  if(parsed&&/^[a-f0-9]{32}$/.test(parsed)) void process(false,parsed);
+                } catch {
+                  setError("Trình duyệt chưa cho phép đọc bộ nhớ tạm. Hãy nhấn Ctrl+V vào ô nhập.");
+                }
+              }}><ClipboardPaste size={15} aria-hidden="true"/> Dán</button>}
+        </div>
+        <button disabled={busy} className="button lookup-submit">{busy?"Đang tìm…":"Tra cứu"}</button>
+      </div>
+      <div className="lookup-hints">
+        <span>Mã được cấp ngay sau khi góp tiền, đặt hẹn hiện vật hoặc giữ chỗ ca tình nguyện.</span>
+        {sampleCode&&sampleCode!==trimmed.toLowerCase()&&<button type="button" className="sample-ticket-btn" disabled={busy} onClick={()=>{setCode(sampleCode);setError("");setStatus("Đang xem phiếu mẫu có sẵn trên hệ thống (chế độ chỉ xem).");void process(false,sampleCode);}}><Sparkles size={14} aria-hidden="true"/> Xem thử phiếu mẫu</button>}
+      </div>
+      {error && <div className="lookup-feedback error-box" role="alert"><p className="error">{error}</p><small>Mẹo: Bạn có thể dán nguyên đường dẫn phiếu đã lưu hoặc mở mục <b>{loggedIn?"Của tôi":"Khám phá"}</b> bên dưới.</small></div>}
+      {status && <p className="lookup-status" role="status">{status}</p>}
+    </form>
     {gift && <><ReceiptView gift={gift}/>{gift.kind==="cash" && gift.status==="pending" && (access?.code===gift.code ? <button className="button" disabled={busy} onClick={()=>void process(true)}>Xác nhận thanh toán</button> : <p>Phiếu chỉ xem. Hãy quét QR riêng hoặc mở liên kết thao tác đã lưu để xác nhận.</p>)}</>}
     {booking?.status==="cancelled"&&<a className="button outline" href="/lich-tinh-nguyen">Tìm ca khác</a>}
     {booking && <><div className="ticket"><strong>{booking.title}</strong><span>{vietnamTime(booking.startsAt)} · {booking.location}</span><span>{booking.checked_in_at?`Đã điểm danh · ${vietnamTime(booking.checked_in_at)}`:booking.status==="booked"?"Đã giữ 1 chỗ":"Đã hủy giữ chỗ"}</span><ReceiptCodeActions key={booking.code} code={booking.code} kind="volunteer"/></div>
@@ -306,9 +358,21 @@ export function Lookup({initialCode}: {initialCode:string}) {
         } catch(err) {setError(getError(err));} finally {setBusy(false);}
       }}>Xác nhận hủy</button></details> : <p>Phiếu chỉ xem. Mở liên kết thao tác đã lưu nếu bạn cần hủy giữ chỗ.</p>)}
     </>}
-    {error && <p className="error" role="alert">{error}</p>}{status&&<p role="status">{status}</p>}
     {impact ? <ReceiptImpact impact={impact}/> : gift && <a href={`/chien-dich/${gift.slug}#nhat-ky`}>Xem nhật ký chiến dịch</a>}
     <SavedReceipts currentCode={gift?.code??booking?.code}/>
+    {!gift&&!booking&&<section className="lookup-guide" aria-label="Cách nhận mã phiếu">
+      <h2>Chưa có mã phiếu? Tạo hoặc mở lại nhanh</h2>
+      <div className="lookup-ways">
+        <Link href="/?cach=tien#chien-dich" className="lookup-way"><span><Heart size={18} aria-hidden="true"/></span><div><strong>Phiếu góp tiền</strong><small>Chọn chiến dịch, tạo QR và nhận mã theo dõi thu chi</small></div></Link>
+        <Link href="/?cach=hien-vat#chien-dich" className="lookup-way"><span><Package size={18} aria-hidden="true"/></span><div><strong>Phiếu hẹn hiện vật</strong><small>Đăng ký món đồ còn thiếu và xem điểm bàn giao</small></div></Link>
+        <Link href="/lich-tinh-nguyen" className="lookup-way"><span><CalendarDays size={18} aria-hidden="true"/></span><div><strong>Phiếu tình nguyện</strong><small>Giữ chỗ ca sắp mở, tải lịch .ics và điểm danh</small></div></Link>
+      </div>
+      <div className="lookup-account-tip">
+        <UserRound size={17} aria-hidden="true"/>
+        <span>{loggedIn?"Bạn đang đăng nhập — các phiếu đã tích “Lưu phiếu riêng” nằm trong mục ":"Đã từng lưu phiếu vào tài khoản cá nhân? Mở mục "}</span>
+        <Link href="/tai-khoan">{loggedIn?"Của tôi →":"Đăng nhập để xem →"}</Link>
+      </div>
+    </section>}
   </>;
 }
 

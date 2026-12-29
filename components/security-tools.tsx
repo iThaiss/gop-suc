@@ -4,7 +4,7 @@ import Script from "next/script";
 type Google={initialize:(args:{client_id:string;nonce:string;callback:(s:{credential:string})=>void})=>void;renderButton:(el:HTMLElement,opts:object)=>void};
 export function GoogleButton({client}:{client:string}){
   const host=useRef<HTMLDivElement>(null);
-  const [ready,set]=useState(false),[error,fail]=useState(false);
+  const [ready,set]=useState(false),[error,fail]=useState(false),[shown,setShown]=useState(false);
   useEffect(()=>{
     if(!ready)return;
     let disposed=false;
@@ -19,10 +19,11 @@ export function GoogleButton({client}:{client:string}){
       if(!api)return fail(true);
       api.initialize({client_id:client,nonce,callback:({credential})=>{void send({credential}).then(()=>window.location.reload()).catch(()=>fail(true))}});
       api.renderButton(host.current,{theme:"outline",size:"large",locale:"vi",text:"continue_with",width:250});
+      if(host.current.childElementCount>0) setShown(true);
     }).catch(()=>fail(true));
     return ()=>{disposed=true};
   },[ready,client]);
-  return <><Script src="https://accounts.google.com/gsi/client" onReady={()=>set(true)} onError={()=>fail(true)}/><div ref={host} className="google-slot"/>{error&&<p role="alert">Không kết nối Google. Tải lại trang hoặc dùng mật khẩu.</p>}</>
+  return <><Script src="https://accounts.google.com/gsi/client" onReady={()=>set(true)} onError={()=>fail(true)}/><div ref={host} className={shown?"google-slot":"google-slot google-slot-pending"}/>{shown&&<div className="auth-divider"><span>hoặc dùng tài khoản</span></div>}{error&&<p role="alert">Không kết nối Google. Tải lại trang hoặc dùng mật khẩu.</p>}</>
 }
 export function PrintButton(){return <button className="button" onClick={()=>window.print()}>In / Lưu PDF</button>}
 

@@ -19,7 +19,7 @@ import { expensePhotoPath, MAX_DEMO_CASH, money, needSharePath, picture, publicR
 import { regionForLocation } from "../../../lib/campaign-map";
 
 export const dynamic = "force-dynamic";
-type Props={params:Promise<{slug:string}>;searchParams:Promise<{mon?:string;soLuong?:string;gop?:string;soTien?:string;ca?:string;nhuCau?:string;xemCa?:string}>};
+type Props={params:Promise<{slug:string}>;searchParams:Promise<{mon?:string;soLuong?:string;gop?:string;soTien?:string;ca?:string;nhuCau?:string;xemCa?:string;tu?:string}>};
 export async function generateMetadata({params,searchParams}:Props):Promise<Metadata> {
   const c=await campaign((await params).slug);
   if (!c || c.status==="draft") return {};
@@ -36,7 +36,7 @@ export async function generateMetadata({params,searchParams}:Props):Promise<Meta
 export default async function CampaignPage({params,searchParams}:Props) {
   const c=await campaign((await params).slug);
   if (!c || c.status==="draft") notFound();
-  const {mon,soLuong,gop,soTien,ca,nhuCau,xemCa}=await searchParams;
+  const {mon,soLuong,gop,soTien,ca,nhuCau,xemCa,tu}=await searchParams;
   const initialCash=gop==="tien" ? typeof soTien==="string" && /^[1-9]\d{3,9}$/.test(soTien) && Number(soTien)<=MAX_DEMO_CASH ? Number(soTien) : null : undefined;
   const initialShift=publicRowId(ca),sharedShift=publicRowId(xemCa),sharedNeed=publicRowId(nhuCau),initialNeed=publicRowId(mon);
   const [items,posts,bills,gifts,allShifts]=await Promise.all([needs(c.slug),updates(c.slug),expenses(c.slug),publicGifts(c.slug),volunteerShifts(c.slug)]);
@@ -52,10 +52,10 @@ export default async function CampaignPage({params,searchParams}:Props) {
     initialCash={initialCash} allowTest={Boolean(sandbox())}
     initialNeed={initialNeed}
     initialAmount={typeof soLuong==="string" && /^[1-9]\d{0,5}$/.test(soLuong) ? Number(soLuong) : undefined}>
-    <div className="shell detail"><Link href="/#chien-dich" className="back">← Khám phá</Link>
+    <div className="shell detail"><Link href={tu==="lich"||initialShift!==undefined?"/lich-tinh-nguyen":"/#chien-dich"} className="back">{tu==="lich"||initialShift!==undefined?"← Lịch tình nguyện":"← Khám phá"}</Link>
     <div className="detail-hero">
       <div className="detail-photo"><Save slug={c.slug} title={c.title}/><Image src={picture(c.cover,c.slug)} alt="Ảnh minh họa chiến dịch" fill sizes="(max-width: 880px) 100vw, 58vw" preload/></div>
-      <section className="detail-summary" id="gop"><div className="meta"><span>{c.category}</span>{(region||c.pin)?<Link className="campaign-location-link" href={c.pin?"/?kieu=ban-do&q="+encodeURIComponent(c.title)+"#chien-dich":"/?kieu=ban-do&vung="+region?.id+"#chien-dich"}><MapPin size={15} aria-hidden="true"/>{c.location}</Link>:<span><MapPin size={15} aria-hidden="true"/>{c.location}</span>}</div>
+      <section className="detail-summary" id="gop"><div className="meta"><span>{c.category}</span>{(region||c.pin)?<Link className="campaign-location-link" href={region?"/?kieu=ban-do&vung="+region.id+"#chien-dich":"/?kieu=ban-do&q="+encodeURIComponent(c.location)+"#chien-dich"}><MapPin size={15} aria-hidden="true"/>{c.location}</Link>:<span><MapPin size={15} aria-hidden="true"/>{c.location}</span>}</div>
         <h1>{c.title}</h1>
         <div className="row">{host&&<Link href={"/to-chuc/"+host.id}>{host.label} {host.state==="verified"?"✓":""}</Link>}
         <Follow key={c.slug} slug={c.slug} logged={!!member} initial={watch.some(w=>w.slug===c.slug)}/></div><p>{c.description}</p>
@@ -79,8 +79,8 @@ export default async function CampaignPage({params,searchParams}:Props) {
             {c.status==="active"&&remaining>0?<div className="row need-public-actions"><GiveNeedButton id={n.id} name={n.name}/><Share path={needSharePath(c.slug,n.id)} title={`${n.name} · ${c.title}`} label="Chia sẻ nhu cầu"/></div>:<p className="need-unavailable">{c.status==="active"?"Đã đủ số lượng đăng ký cho nhu cầu này.":"Nhu cầu này không còn nhận hẹn."}</p>}
           </article>;
         })}{!items.length && <p>Chiến dịch chưa công bố nhu cầu hiện vật.</p>}</section>
-        {(shifts.length>0||initialShift!==undefined||sharedShift!==undefined) && <VolunteerShifts items={shifts} open={c.status==="active"} initialShift={initialShift} sharedShift={sharedShift} now={now}/>}
-        <section className="panel" id="nhat-ky" hidden={!posts.length}><h2>Cập nhật</h2>{posts.length>0 ? <ol className="post-timeline">{posts.map(post=>{
+        {(shifts.length>0||initialShift!==undefined||sharedShift!==undefined) && <VolunteerShifts items={shifts} open={c.status==="active"} initialShift={initialShift} sharedShift={sharedShift} now={now} campaignTitle={c.title}/>}
+        <section className="panel" id="nhat-ky" hidden={!posts.length}><h2>Nhật ký</h2>{posts.length>0 ? <ol className="post-timeline">{posts.map(post=>{
           const photo=updatePicture(post);
           const path=`/chien-dich/${c.slug}/cap-nhat/${post.id}`;
           return <li className="post" key={post.id} id={`cap-nhat-${post.id}`}>

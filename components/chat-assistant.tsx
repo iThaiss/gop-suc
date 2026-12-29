@@ -8,7 +8,7 @@ import { chatTextLimit,chatTurnLimit } from "../lib/chat";
 const examples=[
   {label:"So sánh chiến dịch",query:"So sánh các chiến dịch đang mở giúp mình."},
   {label:"Góp hiện vật",query:"Mình có 15 bộ dụng cụ học tập ở Quảng Nam"},
-  {label:"Tìm ca tình nguyện",query:"Mình muốn phụ đóng gói ở Quảng Nam"},
+  {label:"Tìm ca tình nguyện",query:"Hiện có những ca tình nguyện nào đang mở?"},
   {label:"Mình có 100k",query:"Mình có 100k thì nên góp vào đâu, vì sao?"},
 ];
 import {useChatSession} from "./chat-session";
@@ -45,7 +45,7 @@ export function ChatAssistant({available,compact=false}:{available:boolean;compa
 
   return <div className="panel chat-panel">
     <div className="chat-options">
-      <strong className="chat-ai-badge"><Sparkles size={15} aria-hidden="true"/> Trợ lý AI</strong>
+      <strong className="chat-ai-badge"><Sparkles size={15} aria-hidden="true"/> {compact?"Trợ lý AI":"Hỏi đáp cùng AI"}</strong>
       <button type="button" className="button outline" disabled={busy||(!history.length&&!draft)} onClick={()=>{setHistory([]);setDraft("");input.current?.focus();}}><RotateCcw size={16} aria-hidden="true"/> Bắt đầu lại</button>
     </div>
     <div className="chat-transcript" ref={list} role="log" aria-label="Cuộc trò chuyện" aria-relevant="additions text">

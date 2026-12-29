@@ -33,11 +33,11 @@ export function DiscoveryToolbar({category,query,map,mode,sort,count}: {sort:str
     </div>
     <nav className="ways" aria-label="Cách tham gia">{discoveryModes.map(option=>
       <Link key={option} href={discoveryHref({...base,mode:option})} aria-current={mode===option?"page":undefined}>{labels[option]}</Link>)}</nav>
-    {(query||category||region||sort||mode==="tinh-nguyen")&&<div className="chosen">
+    {(query||category||(!map&&region)||sort||mode==="tinh-nguyen")&&<div className="chosen">
       {sort&&<Link href={discoveryHref({...base,sort:""})}>{sort==="moi"?"Mới nhất":"Gần đạt mục tiêu"} <X size={14}/></Link>}
       {query&&<Link href={discoveryHref({...base,query:""})}>{query} <X size={14}/></Link>}
       {category&&<Link href={discoveryHref({...base,category:""})}>{category} <X size={14}/></Link>}
-      {region&&<Link href={discoveryHref({...base,region:undefined})}>{mapRegionName(region)} <X size={14}/></Link>}
+      {!map&&region&&<Link href={discoveryHref({...base,region:undefined})}>{mapRegionName(region)} <X size={14}/></Link>}
       {mode==="tinh-nguyen"&&<Link href={agendaHref(region)}><CalendarDays size={16}/> Xem lịch</Link>}
     </div>}
     <dialog className="dialog topics" ref={dialog} aria-label="Lọc và sắp xếp">

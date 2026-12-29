@@ -47,7 +47,7 @@ export default async function CampaignResults({params,searchParams}:Props) {
     </div>
     <section className="panel result-timeline" aria-labelledby="result-milestones"><h2 id="result-milestones">Các đợt bàn giao</h2>
       {!visible.length?<p>{page>1?"Không có đợt bàn giao ở trang này.":"Chưa có đợt bàn giao nào được công bố."}</p>:<ol className="post-timeline">{visible.map(delivery=><li key={delivery.id} className="post">
-        <time dateTime={delivery.delivery_day}>{updateDate(`${delivery.delivery_day} 00:00:00`)}</time><h3>{delivery.title}</h3><p>{delivery.quantity} {delivery.unit} · {delivery.name}</p>
+        <time dateTime={delivery.delivery_day}>{updateDate(`${delivery.delivery_day} 00:00:00`)}</time><h3>{delivery.title.replace(/\s*\(mô phỏng\)/gi,"")}</h3><p>{delivery.quantity} {delivery.unit} · {delivery.name}</p>
         {delivery.update_id&&<Link href={`${path}/cap-nhat/${delivery.update_id}`}>Xem bài cập nhật minh chứng <ArrowUpRight size={16} aria-hidden="true"/></Link>}
       </li>)}</ol>}
       {(page>1||deliveries.length>pageSize)&&<nav className="filters" aria-label="Các trang bàn giao">{page>1&&<Link href={`${resultPath}${page>2?`?trang=${page-1}`:""}#result-milestones`}>Trang trước</Link>}<span>Trang {page}</span>{deliveries.length>pageSize&&<Link href={`${resultPath}?trang=${page+1}#result-milestones`}>Trang sau</Link>}</nav>}

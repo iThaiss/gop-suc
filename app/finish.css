@@ -189,3 +189,62 @@ body:has(.ticket-search,.account-page,#staff-password,.admin-workspace){backgrou
 /* Account Google/password divider */
 .auth-divider{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:.82rem;font-weight:600;margin:2px 0}
 .auth-divider::before,.auth-divider::after{content:"";flex:1;height:1px;background:var(--line)}
+.google-slot-pending{display:none!important;min-height:0!important;margin:0!important}
+/* Prevent initial hero fade lag & footer overlap with floating AI pill */
+.showcase .story{animation:none}
+@media(min-width:761px){body:has(.bubble) footer .foot{padding-bottom:52px}}
+.chat-panel .chat-transcript>.chat-answer:only-child{max-width:100%;width:100%}
+.sepay-opt{font-size:.84rem;color:var(--muted);border-top:1px dashed var(--line);padding-top:8px}
+.sepay-opt summary{cursor:pointer;font-weight:700;color:var(--forest);margin-bottom:6px}
+/* Lookup (/tra-cuu) redesign */
+.narrow.lookup-page{max-width:700px}
+.lookup-head{margin-bottom:16px}
+.lookup-head p{color:var(--muted);margin-top:6px;font-size:.95rem;line-height:1.5}
+.lookup-label-row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.lookup-label-row label{font-weight:800;color:var(--ink);font-size:.93rem}
+.lookup-count{font-size:.77rem;font-weight:700;color:var(--muted);background:#f1f6f3;padding:3px 10px;border-radius:99px}
+.lookup-count.ok{background:#dff3e8;color:var(--forest)}
+.lookup-bar{display:flex;gap:10px;align-items:stretch}
+.lookup-input-wrap{flex:1;min-width:0;display:flex;align-items:center;gap:8px;padding:0 8px 0 13px;border:1.5px solid var(--line);border-radius:14px;background:var(--cream);transition:border-color .15s,box-shadow .15s,background .15s}
+.lookup-input-wrap:focus-within{border-color:var(--forest);background:white;box-shadow:0 0 0 3px #00614817}
+.lookup-icon{color:var(--muted);flex:none}
+.lookup-input-wrap input{flex:1;min-width:0;border:0!important;background:transparent!important;box-shadow:none!important;outline:none!important;padding:12px 0!important;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.91rem!important}
+.lookup-tool{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);background:white;color:var(--forest);border-radius:10px;padding:5px 10px;min-height:34px;font-size:.81rem;font-weight:750;cursor:pointer;flex:none}
+.lookup-tool:hover{background:#eaf5ef;border-color:#b7d5c8}
+.ticket-search .lookup-submit{width:auto!important;min-width:116px;border-radius:14px;padding:0 20px;flex:none}
+@media(max-width:540px){.lookup-bar{flex-direction:column}.ticket-search .lookup-submit{width:100%!important}}
+.lookup-hints{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-size:.82rem;color:var(--muted)}
+.sample-ticket-btn{display:inline-flex;align-items:center;gap:5px;border:1px solid #bfe0d1;background:#edf8f2;color:var(--forest);border-radius:99px;padding:5px 12px;font-size:.8rem;font-weight:800;cursor:pointer;transition:background .15s}
+.sample-ticket-btn:hover{background:#daf0e5}
+.lookup-feedback.error-box{background:#fff6f5;border:1px solid #f2c8c2;border-radius:12px;padding:10px 13px;display:grid;gap:4px}
+.lookup-feedback .error{margin:0;font-weight:700}
+.lookup-status{margin:0;padding:9px 12px;border-radius:11px;background:#edf8f2;color:var(--forest);font-size:.85rem;font-weight:700}
+.lookup-guide{margin-top:18px;display:grid;gap:12px}
+.lookup-guide h2{font-size:1.05rem;color:var(--ink)}
+.lookup-ways{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media(max-width:640px){.lookup-ways{grid-template-columns:minmax(0,1fr)}}
+.lookup-way{display:grid;gap:8px;align-content:start;padding:14px;border-radius:15px;border:1px solid var(--line);background:white;text-decoration:none;color:var(--ink);transition:transform .15s,border-color .15s,box-shadow .15s}
+.lookup-way:hover{transform:translateY(-2px);border-color:#9fc9b8;box-shadow:0 8px 20px #063d2d0d}
+.lookup-way>span{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:#e5f4ec;color:var(--forest)}
+.lookup-way strong{display:block;font-size:.92rem;font-weight:800;margin-bottom:3px}
+.lookup-way small{display:block;font-size:.79rem;color:var(--muted);line-height:1.38}
+.lookup-account-tip{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:11px 14px;border-radius:13px;background:#f4faf7;border:1px solid #d5e6dd;font-size:.85rem;color:var(--muted)}
+.lookup-account-tip a{color:var(--forest);font-weight:800;text-decoration:none}
+.lookup-account-tip a:hover{text-decoration:underline}
+/* Volunteer schedule (/lich-tinh-nguyen) & booking modal polish */
+.agenda-days button{padding:6px 3px;min-height:84px;transition:background .15s,border-color .15s}
+.agenda-days button[data-has]:not([aria-pressed="true"]){background:#eef8f3;border-color:#c6e2d4}
+.agenda-date-count{font-size:.7rem;font-weight:750;padding:2px 6px;border-radius:99px}
+.agenda-date-count.has-shifts{background:#d6efe3;color:var(--forest);font-weight:800}
+.agenda-days button[aria-pressed="true"] .agenda-date-count.has-shifts{background:#ffffff30;color:white}
+.agenda-filters{align-items:center;border-top:1px solid var(--line);background:#fafcfb}
+.agenda-quick-pills button{min-height:40px;padding:0 12px}
+.agenda-region-select{display:inline-flex;align-items:center;gap:8px;margin:0}
+.agenda-region-select select{margin:0;min-height:40px;padding:5px 10px;font-weight:700}
+.agenda-project strong{color:var(--ink)}
+.shift-ticket-preview{display:grid;gap:6px}
+.shift-ticket-preview span{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:.9rem}
+.shift-steps{margin:4px 0;padding:12px 14px 12px 30px;border-radius:13px;background:#f5faf7;border:1px solid #d6e6de;display:grid;gap:6px;font-size:.85rem;color:#23423a;line-height:1.42}
+.shift-modal-actions{justify-content:flex-end;gap:10px}
+.shift-modal-actions .button{flex:1}
+.shift-modal-actions .button.outline{flex:0 0 auto}

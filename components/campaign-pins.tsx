@@ -8,6 +8,14 @@ import type {Map as LeafletMap} from "leaflet";
 import {coordinates} from "../lib/coordinates";
 type Pin={pin?:string;pin_demo?:number;slug:string;title:string;location:string;photo:string;received:number};
 
+function isMainlandVietnam([lat,lng]:[number,number]){
+  if(lat<8.4||lat>23.4||lng<102.1||lng>109.5) return false;
+  if(lat>=20.3) return lng<=108.1;
+  if(lat>=17.5) return lng<=106.6+(20.3-lat)*0.36;
+  if(lat>=15.0) return lng<=107.6+(17.5-lat)*0.66;
+  return true;
+}
+
 // Leaflet treats string content as HTML. Keep all campaign data in DOM properties.
 function card(item:Pin){
   const link=document.createElement("a");
@@ -51,7 +59,8 @@ export function CampaignPins({items}:{items:Pin[]}){
       const points=L.latLngBounds([]);
       const pins=items.flatMap(item=>{
         const region=regionForLocation(item.location);
-        const coords=coordinates(item.pin);
+        const raw=coordinates(item.pin);
+        const coords=raw&&isMainlandVietnam(raw)?raw:undefined;
         if(!coords&&!region)return [];
         const point=coords?L.latLng(coords):L.latLng(region!.latitude,region!.longitude);
         points.extend(point);

@@ -48,6 +48,11 @@ export function localChatPlan(turns:readonly string[],locations:string[],now:num
     if(isBroadGoods&&!current.filters.items.length) {
       current.filters={...current.filters,modes:[...new Set([...current.filters.modes,"goods" as const])],items:goodsTopics.map(topic=>({topic,quantity:null,unit:""}))};
     }
+    const isBroadVolunteer=/\b(ca tinh nguyen nao|nhung ca tinh nguyen|co ca nao|ca dang mo|ca con cho)\b/.test(plain);
+    if(isBroadVolunteer) {
+      current.filters={...current.filters,modes:[...new Set([...current.filters.modes,"volunteer" as const])]};
+      current.needsTime=false;
+    }
     if(prior&&areaOnly.test(plain)&&current.filters.location&&!current.filters.modes.length) {
       plan={...plan,filters:{...prior,location:current.filters.location}};continue;
     }

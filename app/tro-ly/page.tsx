@@ -2,7 +2,7 @@ import { Sparkles } from "lucide-react";
 import { ChatAssistant } from "../../components/chat-assistant";
 import { openRouterConfig } from "../../lib/openrouter-assist.server";
 
-export const metadata={title:"Trợ lý AI · Góp Sức"};
+export const metadata={title:"Trợ lý AI"};
 export const dynamic="force-dynamic";
 
 export default async function AssistantPage() {

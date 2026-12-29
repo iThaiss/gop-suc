@@ -53,7 +53,7 @@ export function MemberPanel({initial,client,googleOnly}:{client?:string;googleOn
         <button type="button" className={register?"button outline":"button"} disabled={!!busy} aria-pressed={!register} onClick={()=>{reveal(false);setRegister(false);setStatus(undefined);}}>Đăng nhập</button>
         <button type="button" className={register?"button":"button outline"} disabled={!!busy} aria-pressed={register} onClick={()=>{reveal(false);setRegister(true);setStatus(undefined);}}>Đăng ký</button>
       </div>
-      {client&&<><GoogleButton client={client}/><div className="auth-divider"><span>hoặc dùng tài khoản</span></div></>}{feedback("logout")}
+      {client&&<GoogleButton client={client}/>}{feedback("logout")}
       <form key={action} className="form" onSubmit={event=>void send(action,event)}>
         {register&&<label>Tên hiển thị<input name="display_name" required minLength={2} maxLength={60} autoComplete="name"/></label>}
         <label>Tên đăng nhập<input name="username" required minLength={3} maxLength={32} pattern="[A-Za-z0-9][A-Za-z0-9_]{2,31}" autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder={register?"Ví dụ: minh_anh":"Tên đăng nhập"} title="3–32 ký tự, dùng chữ không dấu, số và dấu gạch dưới"/></label>
