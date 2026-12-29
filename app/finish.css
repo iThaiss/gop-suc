@@ -140,8 +140,8 @@ body:has(.ticket-search,.account-page,#staff-password,.admin-workspace){backgrou
 .result-header{color:white;border-radius:18px;padding:clamp(18px,3vw,28px)}
 .result-header p{color:#d8efe5;margin-top:4px;font-size:.98rem}
 .result-header .demo-label{color:#102e27;background:#ffe08a;display:inline-block}
-.result-header .button,.result-header .button.outline{background:white;color:var(--forest);border-color:white}
-.result-header .button:hover,.result-header .button.outline:hover{background:#eaf5ef;color:#074939}
+.result-header .button,.result-header .button.outline{background:white!important;color:var(--forest)!important;border-color:white!important}
+.result-header .button:hover,.result-header .button.outline:hover{background:#eaf5ef!important;color:#074939!important}
 .result-money{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .result-money>div{display:grid;gap:4px;align-content:start;padding:10px 12px;border-radius:12px;background:#f5faf7;border:1px solid var(--line)}
 .result-money dt{font-size:.82rem;color:var(--muted);white-space:nowrap}
