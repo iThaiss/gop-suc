@@ -9,6 +9,7 @@ import { AttendanceDesk } from "../../components/attendance-desk";
 import { CoordinationBoard } from "../../components/coordination-board";
 import { HandoffActions, HandoffFinder } from "../../components/handoff-finder";
 import { HandoffPoint } from "../../components/handoff-point";
+import { pointLabel } from "../../lib/point-label";
 import { JournalDraftFields } from "../../components/journal-draft";
 import { Share } from "../../components/client";
 import { campaigns, expenses, GOODS_PAGE_SIZE, needs, pendingCounts, pendingGoods, updates, volunteerShifts } from "../../lib/db";
@@ -131,11 +132,11 @@ export default async function Admin({searchParams}: {searchParams:Promise<{chien
           <section className="operation-block" aria-label="Điểm tiếp nhận công khai">
             <h4>Điểm tiếp nhận công khai</h4><p>Mỗi hiện vật có thể có điểm nhận riêng. Khi đổi địa chỉ hoặc giờ, người đã đặt hẹn sẽ thấy cảnh báo trên phiếu.</p>
             {selected.status!=="closed"&&items.map(item=><details className="admin-disclosure" key={item.id}>
-              <summary>{item.name} · {item.point_name??"Chưa cấu hình điểm nhận"}</summary>
+              <summary>{item.name} · {item.point_name?pointLabel(item.point_name):"Chưa cấu hình điểm nhận"}</summary>
               <ActionForm action="savePoint" slug={selected.slug} label="Lưu hướng dẫn công khai" numeric={["needId"]}>
                 <input type="hidden" name="needId" value={item.id}/>
-                <label>Tên điểm nhận<input name="pointName" required maxLength={100} defaultValue={item.point_name??""}/></label>
-                <label>Địa chỉ công khai<input name="address" required maxLength={180} defaultValue={item.point_address??""}/></label>
+                <label>Tên điểm nhận<input name="pointName" required maxLength={100} defaultValue={item.point_name?pointLabel(item.point_name):""}/></label>
+                <label>Địa chỉ công khai<input name="address" required maxLength={180} defaultValue={item.point_address?pointLabel(item.point_address):""}/></label>
                 <label>Ngày và giờ nhận (giờ Việt Nam)<input name="hours" required maxLength={120} defaultValue={item.point_hours??""}/></label>
                 <label className="check"><input type="checkbox" name="mapEnabled" value="yes" defaultChecked={item.point_map===1}/> Bật chỉ đường khi đây là địa điểm thật đã kiểm tra</label>
                 <label className="check"><input type="checkbox" name="publishPoint" value="yes" required/> Tôi xác nhận thông tin được phép công khai, không phải địa chỉ riêng</label>
@@ -196,7 +197,7 @@ export default async function Admin({searchParams}: {searchParams:Promise<{chien
             <ActionForm action="expense" slug={selected.slug} label="Công bố khoản chi" numeric={["amount"]}>
               <label>Hạng mục<input name="title" maxLength={100} required/></label><label>Số tiền (₫)<input name="amount" type="number" min="1" max="1000000000" required/></label><label>Mô tả chứng từ công khai<textarea name="evidence" maxLength={400} required/></label>
               <label>Ảnh chứng từ công khai (tùy chọn)<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"/></label>
-              <small>JPEG, PNG hoặc WebP, tối đa 4 MB. Chỉ tải chứng từ mô phỏng đã che thông tin cá nhân, số tài khoản và chữ ký.</small>
+              <small>JPEG, PNG hoặc WebP, tối đa 4 MB.</small>
               <label className="check"><input type="checkbox" name="publishPhoto" value="yes"/> Tôi đã kiểm tra ảnh và đồng ý công khai.</label>
             </ActionForm>
           </details>}

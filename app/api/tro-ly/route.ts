@@ -27,9 +27,8 @@ export async function POST(request:NextRequest) {
     let source:ChatReply["source"]="local",notice:string|undefined;
     if(useAi&&!chatUsesLocalOnly(last)) {
       const config=openRouterConfig();
-      if(turns.some(potentiallyPrivate)||previous.some(potentiallyPrivate)) notice="Có thể có thông tin riêng tư. Tôi không gửi cuộc trò chuyện này ra ngoài.";
-      else if(!config) notice="AI chưa bật. Đang dùng trợ lý cục bộ.";
-      else {
+      if(turns.some(potentiallyPrivate)||previous.some(potentiallyPrivate)) notice="Nội dung có thông tin riêng tư nên không gửi ra ngoài hệ thống.";
+      else if(config) {
         try {
           const [goods,shifts]=await Promise.all([needs(),publicOpenShifts(new Date(now).toISOString())]);
           const catalog=active.filter(c=>!potentiallyPrivate(c.title+" "+c.location)).slice(0,10).map(c=>({
@@ -49,8 +48,7 @@ export async function POST(request:NextRequest) {
             if(plan.filters.money!==result.filters.money)result.filters.money=null;
             plan=result;answer=result.answer;source="ai";
           }
-        } catch { /* Keep the on-site answer when the provider is unavailable. */ }
-        notice??=source==="local"?"AI chưa phản hồi. Đang dùng trợ lý cục bộ.":undefined;
+        } catch { /* Silently fall back to on-site search when AI is unavailable. */ }
       }
     }
     const cards:ChatReply["cards"]=[];
@@ -60,7 +58,7 @@ export async function POST(request:NextRequest) {
       text=guidance;cards.push({title:link.label,detail:"",...link});
     } else if(plan.intent!=="match"||!plan.filters.modes.length) {
       text=plan.intent==="outside"?"Tôi hỗ trợ các việc trên Góp Sức: tìm cách góp, lịch tình nguyện, tra cứu phiếu và hồ sơ. Bạn muốn làm việc nào?"
-        :"Bạn muốn góp tiền mô phỏng, gửi hiện vật hay tham gia một ca? Cho tôi biết bạn có gì hoặc bạn rảnh lúc nào nhé.";
+        :"Bạn muốn góp tiền, gửi hiện vật hay tham gia ca tình nguyện? Hãy cho mình biết nhu cầu hoặc thời gian rảnh của bạn nhé.";
     } else {
       const {filters,needsTime}=plan;
       const [items,slots]=await Promise.all([filters.modes.includes("goods")?needs():[],filters.modes.includes("volunteer")&&!needsTime?publicOpenShifts(new Date(now).toISOString()):[]]);
@@ -71,7 +69,7 @@ export async function POST(request:NextRequest) {
           href:`/chien-dich/${row.campaign.slug}?mon=${row.id}${row.suggested?`&soLuong=${row.suggested}`:""}#gop`,label:"Xem cách góp"});
       }
       for(const row of matched.volunteer.slice(0,2)) cards.push({title:row.title,detail:`${vietnamTime(row.startsAt)} · ${row.campaign.location} · Còn ${row.available} chỗ`,href:`/chien-dich/${row.campaign.slug}?ca=${row.id}#tinh-nguyen`,label:"Xem ca"});
-      for(const row of matched.cash.slice(0,2)) cards.push({title:row.campaign.title,detail:`${row.campaign.location} · ${row.amount?`${money(row.amount)} mô phỏng`:"Chọn số tiền mô phỏng"}`,href:`/chien-dich/${row.campaign.slug}?gop=tien${row.amount?`&soTien=${row.amount}`:""}#gop`,label:"Xem cách góp"});
+      for(const row of matched.cash.slice(0,2)) cards.push({title:row.campaign.title,detail:`${row.campaign.location} · ${row.amount?money(row.amount):"Chọn mức ủng hộ"}`,href:`/chien-dich/${row.campaign.slug}?gop=tien${row.amount?`&soTien=${row.amount}`:""}#gop`,label:"Xem cách góp"});
       const follow=needsTime?"Bạn rảnh ngày hoặc buổi nào? Tôi chưa chọn ca khi lịch còn chưa rõ."
         :cards.length?`Tôi tìm thấy lựa chọn đang mở${filters.location?` ở ${filters.location}`:""}. Bạn có thể hỏi tiếp để đổi khu vực, số lượng hoặc thời gian.`
         :"Hiện không có lựa chọn khớp các điều kiện này. Bạn muốn đổi khu vực, ngày hoặc loại hiện vật không?";

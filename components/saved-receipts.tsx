@@ -7,7 +7,7 @@ import { editSavedReceipts, readSavedReceipts, type SavedReceipt } from "../lib/
 
 const storageKey="gopsuc:saved-receipts:v1";
 const changeEvent="gopsuc:saved-receipts:change";
-const labels={cash:"Tiền mô phỏng",goods:"Hiện vật",volunteer:"Tình nguyện"};
+const labels={cash:"Tiền ủng hộ",goods:"Hiện vật",volunteer:"Tình nguyện"};
 
 function subscribe(notify:()=>void) {
   function onStorage(event:StorageEvent) {

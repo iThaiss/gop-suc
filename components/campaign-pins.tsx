@@ -22,7 +22,7 @@ function card(item:Pin){
   const action=document.createElement("b");
   action.textContent="Xem chi tiết →";
   const note=document.createElement("small");
-  note.textContent=item.pin_demo?"Vị trí minh họa":item.pin?"Ghim của tổ chức":"Vị trí khu vực";
+  note.textContent=item.location;
   note.style.marginInline="12px";
   link.append(image,title,amount,note,action);
   return link;

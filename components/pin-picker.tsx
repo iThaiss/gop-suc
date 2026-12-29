@@ -45,8 +45,7 @@ export function PinPicker({initial="",area="",demo=false}:{initial?:string;area?
   },[open,area]);
   return <div className="pin-editor">
     <button type="button" aria-expanded={open} onClick={()=>toggle(!open)}>{open?"Thu gọn bản đồ":value?"Chỉnh vị trí trên bản đồ":"Ghim vị trí trên bản đồ"}</button>
-    {demo&&value===initial&&<small>Vị trí minh họa · hãy thay bằng điểm công khai.</small>}
-    {open&&<><small>Chạm bản đồ hoặc kéo ghim. Chỉ chọn nơi được phép công khai.</small>
+    {open&&<><small>Chạm bản đồ hoặc kéo ghim để chọn vị trí chiến dịch.</small>
       <div ref={box} className="pin-picker" aria-label="Chọn vị trí chiến dịch"/>
       {failed&&<small>Không tải được bản đồ. Bạn có thể nhập tọa độ bên dưới.</small>}</>}
     <label hidden={!open} style={{display:open?"grid":"none"}}>Vĩ độ, kinh độ

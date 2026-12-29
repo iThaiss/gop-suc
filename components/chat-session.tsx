@@ -8,7 +8,7 @@ type Turn={id:number;question:string;ai:boolean;reply?:ChatReply;error?:string};
 function useConversation(){
   const [history,setHistory]=useState<Turn[]>([]);
   const [draft,setDraft]=useState("");
-  const [enabled,setEnabled]=useState(false);
+  const [enabled,setEnabled]=useState(true);
   const [busy,setBusy]=useState(false);
   const nextId=useRef(0);
   const active=useRef(false);

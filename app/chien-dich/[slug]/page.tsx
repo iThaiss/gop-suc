@@ -61,7 +61,6 @@ export default async function CampaignPage({params,searchParams}:Props) {
         <Follow key={c.slug} slug={c.slug} logged={!!member} initial={watch.some(w=>w.slug===c.slug)}/></div><p>{c.description}</p>
         <div className="funded"><strong>{money(c.received)}</strong><span>đã góp / {money(c.goal)}</span></div>
         <div className="detail-progress"><progress aria-label="Tiến độ tiền đã nhận" value={Math.min(c.received,c.goal)} max={c.goal}/><b>{percent}%</b></div>
-        <small>Đây là chiến dịch thử nghiệm. Không chuyển tiền thật.</small>
         {c.status==="closed" && <p>Chiến dịch đã kết thúc.</p>}
         <GiveActions/>
       </section>

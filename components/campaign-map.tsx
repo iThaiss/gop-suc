@@ -31,7 +31,6 @@ export function CampaignMap({campaigns,mode}:{campaigns:MapEntry[];mode:Discover
     <div className="atlas-grid">
       <div className="atlas-map">
         <CampaignPins items={shown}/>
-        <div className="atlas-note"><MapPin size={15}/>{shown.some(c=>c.pin_demo)?"Có ghim minh họa, không dùng để chỉ đường.":"Vị trí chiến dịch có thể khác điểm bàn giao."}</div>
       </div>
       <aside className="atlas-side">
         <h2 role="status">{selected?region:"Chiến dịch phù hợp"} <small>({shown.length})</small></h2>

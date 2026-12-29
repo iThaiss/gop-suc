@@ -44,7 +44,8 @@ test("AI opt-in, review, fallback, and shared daily budget over the built app",{
   assert.doesNotMatch(homepage,/Nhờ AI đọc câu này/);
   assert.match(homepage,/Mở trợ lý Góp Sức/);
   const advanced=await (await fetch(origin+"/tro-ly")).text();
-  assert.match(advanced,/Nhờ AI đọc câu này/);
+  assert.doesNotMatch(advanced,/Nhờ AI đọc câu này/);
+  assert.doesNotMatch(advanced,/Tìm bằng bộ lọc nâng cao/);
   assert.doesNotMatch(advanced,/local-openrouter-mock-only/);
   assert.doesNotMatch(homepage,/local-openrouter-mock-only/);
 
@@ -66,7 +67,7 @@ test("AI opt-in, review, fallback, and shared daily budget over the built app",{
     return response.json();
   };
   const chatPage=await (await fetch(`${origin}/tro-ly`)).text();
-  assert.match(chatPage,/Dùng AI/);assert.doesNotMatch(chatPage,/local-openrouter-mock-only/);
+  assert.match(chatPage,/Trợ lý AI/);assert.doesNotMatch(chatPage,/local-openrouter-mock-only/);
   const earlier="Mình có 15 bộ dụng cụ học tập ở Quảng Nam";
   const chatTurns=[earlier,"Chỉ 5 bộ thôi"];
   const chatLocal=await chat(chatTurns,false);

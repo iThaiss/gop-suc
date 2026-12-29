@@ -72,7 +72,6 @@ export function Discussion({items,logged,slug,admin}:{items:Comment[];logged:boo
 export function Audit({slug}:{slug:string}){
   const {busy,run,error}=useAction(),[result,set]=useState<Result>();
   return <section className="stack"><button className="button outline" disabled={busy} onClick={()=>void run({action:"audit",slug},set)}><Sparkles size={17}/>{busy?"Đang rà soát…":"AI rà soát thu chi"}</button>
-    <small>Chỉ gửi số liệu thu chi cho OpenRouter. Gợi ý không phải kết luận kiểm toán.</small>
     {error}{result&&<div role="status"><p>{result.text||result.notice}</p><ul>{result.checks?.map(c=><li key={c}>{c}</li>)}</ul></div>}
   </section>
 }
@@ -101,7 +100,6 @@ export function ProposalForm({revision}:{revision?:Proposal}){
     <label>Ảnh bìa<select name="cover" defaultValue={revision?.cover}>{covers.map(c=><option value={c} key={c}>{coverLabels[c]}</option>)}</select></label></div>
     <PinPicker initial={revision?.pin} area={revision?.location}/>
     <label>Mô tả<textarea rows={5} required maxLength={900} placeholder="Ai cần giúp? Cần gì và dùng tiền ra sao?" value={description} onChange={e=>{edit(e.target.value);set(undefined)}}/></label>
-    <small>Chỉ dùng thông tin công khai. Khi chọn AI, nội dung sẽ được gửi tới OpenRouter.</small>
     <div className="row"><button className="button" disabled={busy}>{revision?"Gửi lại để duyệt":"Gửi duyệt"}</button>
       <button className="button outline" value="draft" disabled={busy}><Sparkles size={16}/>Viết nháp với AI</button></div>
     {busy&&<p role="status">Đang xử lý…</p>}{error}{result&&<div role="status" className="stack"><p>{result.text||result.notice}</p>{result.text&&<button type="button" className="button outline" onClick={()=>{edit(result.text!);set(undefined)}}>Dùng bản nháp</button>}</div>}

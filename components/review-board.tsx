@@ -23,7 +23,7 @@ export async function ReviewBoard({rows}:{rows:Campaign[]}){
     </details>
     <details className="panel"><summary>Rà soát chứng từ và tiến độ</summary>
       <h3>Đã nhận {money(received)} · Đã chi {money(spent)}</h3>
-      <p>Số liệu mô phỏng · Còn {money(received-spent)}</p>
+      <p>Còn lại {money(received-spent)}</p>
       {published.map(c=><article key={c.slug} className="stack">
         <Link href={"/chien-dich/"+c.slug}>{c.title} · Mục tiêu {money(c.goal)}</Link>
         <label>Thu {money(c.received)}<progress value={c.received} max={Math.max(c.received,c.goal)}/></label>

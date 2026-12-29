@@ -17,7 +17,7 @@ export function DiscoveryActions({slug,offers,mode}: {slug:string;offers:Discove
   </div>;
   if(!offers.cash&&!offers.goods.length&&!offers.shifts.length) return null;
   return <div className="discovery-actions" aria-label="Thao tác góp nhanh">
-    {offers.cash&&(mode==="all"||mode==="tien")&&<Link href={`${path}?gop=tien#gop`}><Heart size={15} aria-hidden="true"/> Góp tiền mô phỏng</Link>}
+    {offers.cash&&(mode==="all"||mode==="tien")&&<Link href={`${path}?gop=tien#gop`}><Heart size={15} aria-hidden="true"/> Góp tiền</Link>}
     {mode==="all"&&offers.goods.length>0&&<Link href={offers.goods.length===1?`${path}?mon=${offers.goods[0].id}#gop`:`${path}#hien-vat`}><Package size={15} aria-hidden="true"/> {offers.goods.length} nhu cầu</Link>}
     {mode==="all"&&offers.shifts.length>0&&<Link href={offers.shifts.length===1?`${path}?ca=${offers.shifts[0].id}#tinh-nguyen`:`${path}#tinh-nguyen`}><CalendarDays size={15} aria-hidden="true"/> {offers.shifts.length} ca còn chỗ</Link>}
   </div>;

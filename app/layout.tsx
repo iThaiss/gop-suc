@@ -41,6 +41,6 @@ export default async function Layout({children}: {children:React.ReactNode}) {
     </div></header>
     <ChatSession key={user?.username??"guest"}><main id="noi-dung">{children}</main>
     <ChatDock available={Boolean(openRouterConfig())}/></ChatSession>
-    <footer><div className="shell foot"><div><b>Góp Sức</b><p>Giao dịch mô phỏng · Không chuyển tiền thật</p></div><nav aria-label="Liên kết cuối trang"><Link href="/?kieu=ban-do#chien-dich">Bản đồ</Link><Link href="/tro-ly">Trợ lý</Link><Link href="/tao-chien-dich">Tổ chức</Link><Link href="/quan-tri">Quản trị</Link></nav></div></footer>
+    <footer><div className="shell foot"><div><b>Góp Sức</b><p>Nền tảng kết nối đóng góp &amp; tình nguyện cộng đồng</p></div><nav aria-label="Liên kết cuối trang"><Link href="/?kieu=ban-do#chien-dich">Bản đồ</Link><Link href="/tro-ly">Trợ lý AI</Link><Link href="/tao-chien-dich">Tổ chức</Link><Link href="/quan-tri">Quản trị</Link></nav></div></footer>
   </MemberTools></body></html>;
 }

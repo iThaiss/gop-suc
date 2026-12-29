@@ -24,7 +24,6 @@ export default async function Studio(){
       <label>Tên công khai<input name="label" minLength={2} maxLength={60} required defaultValue={org?.label}/></label>
       <label>Giới thiệu công khai<textarea name="bio" minLength={10} maxLength={400} required defaultValue={org?.bio}/></label>
       <label>Minh chứng cho quản trị viên<textarea name="proof" minLength={8} maxLength={400} required placeholder="Trang giới thiệu tổ chức, dự án đã làm…"/></label>
-      <small>Không gửi giấy tờ tùy thân, thông tin ngân hàng hay dữ liệu riêng tư.</small>
     </HubForm>:<>
       {org.state==="verified"?<Link href={"/to-chuc/"+org.id}>✓ {org.label}</Link>:<p>{org.label} · Hồ sơ chờ xác minh. Bạn có thể gửi đề xuất trước.</p>}
       {campaigns.length?<details className="panel"><summary>Tạo đề xuất mới</summary><ProposalForm/></details>:<ProposalForm/>}

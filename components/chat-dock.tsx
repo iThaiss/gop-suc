@@ -18,7 +18,7 @@ export function ChatDock({available}:{available:boolean}){
     <dialog ref={ref} className="dock" aria-label="Trợ lý Góp Sức" onClick={e=>{
       if(e.target===ref.current||(e.target as Element).closest("a"))ref.current?.close();
     }}>
-      <div className="dock-title"><MessagesSquare/> Trợ lý Góp Sức<button aria-label="Thu nhỏ trò chuyện" onClick={()=>ref.current?.close()}><X/></button></div>
+      <div className="dock-title"><MessagesSquare/> Trợ lý AI<button aria-label="Thu nhỏ trò chuyện" onClick={()=>ref.current?.close()}><X/></button></div>
       {started&&<Chat available={available} compact/>}
     </dialog>
   </>;

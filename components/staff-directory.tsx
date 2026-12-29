@@ -38,7 +38,7 @@ export function StaffReport({items}:{items:Entry[]}){
     <summary>Báo cáo thu chi · {rows.length} chiến dịch</summary>
     <div className="report-body">
       <h2>Góp Sức · Thu chi chiến dịch</h2>
-      <p>Số liệu mô phỏng, không gồm bản nháp · Đơn vị: đồng</p>
+      <p>Đơn vị: đồng (không gồm bản nháp)</p>
       <div className="report-scroll" tabIndex={0} role="region" aria-label="Số liệu theo chiến dịch">
         <table>
           <thead><tr><th>Chiến dịch</th><th>Mục tiêu</th><th>Đã nhận</th><th>Đã chi</th><th>Còn lại</th><th>Phiếu chờ bàn giao</th></tr></thead>
