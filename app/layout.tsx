@@ -36,7 +36,7 @@ export default async function Layout({children}: {children:React.ReactNode}) {
     <a className="skip" href="#noi-dung">Đến nội dung chính</a>
     <header className="header"><div className="shell nav">
       <Link href="/" className="brand"><span><HeartHandshake size={23}/></span>Góp Sức</Link>
-      <small className="demo-mark">Demo</small><Menu unread={!!unread}/>
+      <Menu unread={!!unread}/>
       <Link href="/tao-chien-dich" className="launch">Tạo chiến dịch</Link>
     </div></header>
     <ChatSession key={user?.username??"guest"}><main id="noi-dung">{children}</main>

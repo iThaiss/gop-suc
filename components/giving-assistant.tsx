@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowUpRight, CalendarDays, Heart, Package, SlidersHorizonta
 import { api } from "./client";
 import { alternativeFilters, days, emptyAssistFilters, giveModes, goodsTopics, parts, units, type AssistFilters, type AssistResult } from "../lib/assist";
 import { MAX_DEMO_CASH, MIN_DEMO_CASH, money, vietnamTime } from "../lib/domain";
+import { pointLabel } from "../lib/point-label";
 
 const modeLabels={goods:"Hiện vật",volunteer:"Tình nguyện",cash:"Tiền mô phỏng"};
 const topicLabels={learning:"Đồ dùng học tập",cleaning:"Vật tư vệ sinh",food:"Thực phẩm",blankets:"Chăn ấm"};
@@ -118,7 +119,7 @@ export function GivingAssistant({locations,aiEnabled}: {locations:string[];aiEna
           const params=new URLSearchParams({mon:String(item.id)});
           if(item.suggested!==null) params.set("soLuong",String(item.suggested));
           return <a key={item.id} href={`/chien-dich/${item.campaign.slug}?${params}#gop`}><strong>{item.name}</strong><span>{item.campaign.title} · {item.campaign.location}</span>
-            <b>{item.suggested!==null?item.suggested===item.requested?`Nhận đủ ${item.suggested} ${item.unit}`:`Nhận được ${item.suggested}/${item.requested} ${item.unit}`:`Còn nhận ${item.available} ${item.unit}`}</b><small>{item.handoff}</small><span className="assistant-cta">Mở biểu mẫu góp <ArrowUpRight size={16} aria-hidden="true"/></span></a>;
+            <b>{item.suggested!==null?item.suggested===item.requested?`Nhận đủ ${item.suggested} ${item.unit}`:`Nhận được ${item.suggested}/${item.requested} ${item.unit}`:`Còn nhận ${item.available} ${item.unit}`}</b><small>{pointLabel(item.handoff)}</small><span className="assistant-cta">Mở biểu mẫu góp <ArrowUpRight size={16} aria-hidden="true"/></span></a>;
         })}</div></section>}
         {result.volunteer.length>0&&<section aria-label="Ca tình nguyện phù hợp"><h3><CalendarDays size={18} aria-hidden="true"/> Ca còn chỗ</h3><div className="assistant-cards">{result.volunteer.map(shift=><a key={shift.id} href={`/chien-dich/${shift.campaign.slug}?ca=${shift.id}#tinh-nguyen`}><strong>{shift.title}</strong><span>{shift.campaign.title}</span><b>{vietnamTime(shift.startsAt)} · Còn {shift.available} chỗ</b><small>{shift.location}</small><span className="assistant-cta">Xem và giữ chỗ <ArrowUpRight size={16} aria-hidden="true"/></span></a>)}</div></section>}
         {result.cash.length>0&&<section aria-label="Chiến dịch nhận tiền mô phỏng"><h3><Heart size={18} aria-hidden="true"/> Góp tiền mô phỏng</h3>{result.cash.length>1&&<p className="assistant-ranking">Ưu tiên chiến dịch còn xa mục tiêu tính theo tỷ lệ đã góp.</p>}<div className="assistant-cards">{result.cash.map(item=><a key={item.campaign.slug} href={`/chien-dich/${item.campaign.slug}?gop=tien${item.amount?`&soTien=${item.amount}`:""}#gop`}><strong>{item.campaign.title}</strong><span>{item.campaign.location}</span><b>{item.remaining?`Còn ${money(item.remaining)} đến mục tiêu`:"Đã đạt mục tiêu tiền"}</b><span className="assistant-cta">{item.amount?`Mở biểu mẫu ${money(item.amount)}`:"Mở biểu mẫu QR mô phỏng"} <ArrowUpRight size={16} aria-hidden="true"/></span></a>)}</div></section>}

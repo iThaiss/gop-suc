@@ -51,7 +51,6 @@ export default async function Admin({searchParams}: {searchParams:Promise<{chien
   const role=await sessionRole((await cookies()).get(sessionCookie)?.value);
   if (!role) return <section className="shell narrow"><h1>Quản trị chiến dịch</h1><ActionForm action="login" label="Đăng nhập">
     <StaffFields/>
-    {process.env.NODE_ENV==="development" && !process.env.ADMIN_PASSWORD && !process.env.ORGANIZER_PASSWORD && <small>Demo cục bộ: gopsuc-organizer-demo hoặc gopsuc-admin-demo.</small>}
   </ActionForm></section>;
 
   const params=await searchParams;

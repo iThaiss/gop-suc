@@ -196,7 +196,7 @@ export function Give({allowTest,campaign, needs, initialNeed, initialAmount, ini
           {memo?<><strong>SePay · Test Mode</strong><p>Nhập đúng số tiền và nội dung trong SePay Test Mode.</p><code>{memo}</code><p>Đang chờ SePay xác nhận…</p></>:<>
           {qr && <img width="210" height="210" src={qr} alt="QR mở phiếu giao dịch mô phỏng"/>}
           <p>Quét bằng camera điện thoại hoặc xác nhận bên dưới. Không dùng ứng dụng ngân hàng.</p>
-          <button className="button" onClick={confirm} disabled={busy||!actionToken}>Xác nhận giao dịch demo</button>
+          <button className="button" onClick={confirm} disabled={busy||!actionToken}>Xác nhận giao dịch mô phỏng</button>
           {actionToken&&<PrivateReceiptLink code={gift.code} actionToken={actionToken} label="Mở phiếu để xác nhận"/>}</>}
         </div> : <div className="row"><a className="button" href={`/tra-cuu?ma=${gift.code}`}>Mở phiếu và theo dõi</a><Share path={`/chien-dich/${campaign.slug}`} title={campaign.title}/></div>}
       </> : <form className="form" onSubmit={submit}>
@@ -263,7 +263,7 @@ export function Lookup({initialCode}: {initialCode:string}) {
     try {
       if (confirm && gift && access?.code===gift.code) {
         const r=await api<{receipt:Receipt;duplicate:boolean}>({action:"confirm",code:gift.code,actionToken:access.token});
-        setGift(r.receipt);setStatus(r.duplicate?"Giao dịch đã được ghi nhận trước đó.":"Đã ghi nhận khoản ủng hộ demo.");
+        setGift(r.receipt);setStatus(r.duplicate?"Giao dịch đã được ghi nhận trước đó.":"Đã ghi nhận khoản ủng hộ mô phỏng.");
         setImpact(undefined);
         const latest=await api<LookupResult>({action:"lookup",code:gift.code,withImpact:true}).catch(()=>null);
         setImpact(latest?.impact);
@@ -293,7 +293,7 @@ export function Lookup({initialCode}: {initialCode:string}) {
           event.preventDefault();setError("Hãy dùng liên kết phiếu của Góp Sức hoặc mã tra cứu.");
         }
       }} onChange={e=>{pasted.current=null;setStatus("");setError("");setCode(e.target.value);setGift(undefined);setBooking(undefined);setImpact(undefined)}} required autoComplete="off" spellCheck={false}/></label><small>Tra khoản góp, lịch bàn giao hoặc ca tình nguyện bằng mã trên phiếu.</small><button disabled={busy} className="button">{busy?"Đang xử lý…":"Tra cứu"}</button></form>
-    {gift && <><ReceiptView gift={gift}/>{gift.kind==="cash" && gift.status==="pending" && (access?.code===gift.code ? <button className="button" disabled={busy} onClick={()=>void process(true)}>Xác nhận giao dịch demo</button> : <p>Phiếu chỉ xem. Hãy quét QR riêng hoặc mở liên kết thao tác đã lưu để xác nhận.</p>)}</>}
+    {gift && <><ReceiptView gift={gift}/>{gift.kind==="cash" && gift.status==="pending" && (access?.code===gift.code ? <button className="button" disabled={busy} onClick={()=>void process(true)}>Xác nhận giao dịch mô phỏng</button> : <p>Phiếu chỉ xem. Hãy quét QR riêng hoặc mở liên kết thao tác đã lưu để xác nhận.</p>)}</>}
     {booking?.status==="cancelled"&&<a className="button outline" href="/lich-tinh-nguyen">Tìm ca khác</a>}
     {booking && <><div className="ticket"><strong>{booking.title}</strong><span>{vietnamTime(booking.startsAt)} · {booking.location}</span><span>{booking.checked_in_at?`Đã điểm danh · ${vietnamTime(booking.checked_in_at)}`:booking.status==="booked"?"Đã giữ 1 chỗ":"Đã hủy giữ chỗ"}</span><ReceiptCodeActions key={booking.code} code={booking.code} kind="volunteer"/></div>
       {booking.status==="booked"&&!booking.checked_in_at&&Date.parse(booking.startsAt)>Date.now()&&<CalendarLink slug={booking.slug} shiftId={booking.shiftId}/>}
