@@ -62,9 +62,11 @@ export function ChatAssistant({available,compact=false}:{available:boolean;compa
       {busy&&<div className="chat-answer typing"><p role="status">Đang trả lời…</p></div>}
     </div>
     <form className="chat-form form" onSubmit={(event:FormEvent<HTMLFormElement>)=>{event.preventDefault();void submit(draft);}}>
-      <label><span>Nhập câu hỏi</span><textarea ref={input} value={draft} onChange={event=>setDraft(event.target.value)} maxLength={chatTextLimit} rows={compact?1:2} placeholder="Hỏi trợ lý AI về chiến dịch, hiện vật hoặc ca tình nguyện…" onKeyDown={event=>{if(!event.nativeEvent.isComposing&&!event.shiftKey&&event.key==="Enter"){event.preventDefault();void submit(draft);}}}/></label>
-      <button className="button" disabled={busy||!draft.trim()}><Send size={17} aria-hidden="true"/> {busy?"Đang xử lý…":"Gửi"}</button>
-    {compact&&<Link className="more-tools" href="/tro-ly">Mở toàn màn hình →</Link>}
+      <div className="chat-composer">
+        <textarea ref={input} aria-label="Nhập câu hỏi" value={draft} onChange={event=>setDraft(event.target.value)} maxLength={chatTextLimit} rows={1} placeholder="Hỏi trợ lý AI về chiến dịch, hiện vật hoặc ca tình nguyện…" onKeyDown={event=>{if(!event.nativeEvent.isComposing&&!event.shiftKey&&event.key==="Enter"){event.preventDefault();void submit(draft);}}}/>
+        <button className="button" disabled={busy||!draft.trim()} aria-label="Gửi câu hỏi"><Send size={17} aria-hidden="true"/>{!compact&&<span>{busy?"Đang gửi…":"Gửi"}</span>}</button>
+      </div>
+      {compact&&<Link className="more-tools" href="/tro-ly">Mở toàn màn hình →</Link>}
     </form>
   </div>;
 }

@@ -15,6 +15,7 @@ export function DiscoveryToolbar({category,query,map,mode,sort,count}: {sort:str
   const base={category,query,map,mode,region,sort};
   const dialog=useRef<HTMLDialogElement>(null);
   const labels={all:"Tất cả",tien:"Góp tiền","hien-vat":"Hiện vật","tinh-nguyen":"Tình nguyện"};
+  const activeFilters=Number(Boolean(category))+Number(Boolean(region))+Number(Boolean(sort));
   return <>
     <div className="browse-head">
       <h1>Chiến dịch{!map&&<small>{count}</small>}</h1>
@@ -27,7 +28,7 @@ export function DiscoveryToolbar({category,query,map,mode,sort,count}: {sort:str
         <button aria-label="Tìm kiếm"><Search size={19}/></button>
         <input aria-label="Tìm chiến dịch" name="q" type="search" key={query} defaultValue={query} placeholder="Tìm chiến dịch…" maxLength={90}/>
       </form>
-      <button className="filter-open" onClick={()=>dialog.current?.showModal()} aria-label="Lọc và sắp xếp"><SlidersHorizontal size={18}/><span>Bộ lọc</span></button>
+      <button className={activeFilters?"filter-open filter-active":"filter-open"} onClick={()=>dialog.current?.showModal()} aria-label="Lọc và sắp xếp"><SlidersHorizontal size={18}/><span>Bộ lọc</span>{activeFilters>0&&<b className="filter-badge">{activeFilters}</b>}</button>
       <Link className="filter-open" href={discoveryHref({...base,map:!map})} aria-label={map?"Danh sách":"Bản đồ"}>{map?<List size={18}/>:<MapIcon size={18}/>}<span>{map?"Danh sách":"Bản đồ"}</span></Link>
     </div>
     <nav className="ways" aria-label="Cách tham gia">{discoveryModes.map(option=>

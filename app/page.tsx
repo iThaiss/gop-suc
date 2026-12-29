@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import {Spotlight} from "../components/spotlight";
 import {Save} from "../components/member-tools";
-import { MapPin, ArrowUpRight } from "lucide-react";
+import { MapPin, ArrowUpRight, HeartHandshake, Wallet, Package, CalendarDays } from "lucide-react";
 import { CampaignMap } from "../components/campaign-map";
 import { DiscoveryToolbar } from "../components/discovery-toolbar";
 import { campaigns, needs, publicOpenShifts } from "../lib/db";
@@ -44,9 +44,23 @@ export default async function Home({searchParams}: {searchParams:Promise<{nhom?:
   });
   const filtered=searched.filter(c=>(!region||regionForLocation(c.location)?.id===region)&&acceptsDiscoveryMode(offers.get(c.slug)??emptyOffers,mode));
   const showMap=mapMode&&searched.length>0;
+  const activeRows=rows.filter(c=>c.status==="active");
+  const heroSlides=[...activeRows].sort((a,b)=>b.received-a.received).slice(0,6);
+  const totalReceived=rows.reduce((sum,c)=>sum+c.received,0);
+  const openNeedsCount=activeRows.reduce((sum,c)=>sum+(offers.get(c.slug)?.goods.length??0),0);
+  const openSeats=openShifts.reduce((sum,s)=>sum+Math.max(0,s.capacity-s.reserved),0);
+  const showHero=!sort&&!category&&!query&&!region&&!mapMode&&mode==="all";
 
   return <div className="shell home">
-    {!sort&&!category&&!query&&!region&&!mapMode&&mode==="all"&&<Spotlight slides={rows.filter(c=>c.status==="active").slice(0,6).map(({slug,title,location,category,cover,received,goal})=>({slug,title,location,category,photo:picture(cover,slug),received,goal}))}/>}
+    {showHero&&<>
+      <Spotlight slides={heroSlides.map(({slug,title,location,category,cover,received,goal})=>({slug,title,location,category,photo:picture(cover,slug),received,goal}))}/>
+      <section className="impact-strip" aria-label="Tổng quan hoạt động">
+        <a href="#chien-dich" className="impact-tile"><span><HeartHandshake size={18} aria-hidden="true"/></span><div><strong>{activeRows.length} chiến dịch</strong><small>Đang tiếp nhận ủng hộ</small></div></a>
+        <Link href="/?cach=tien#chien-dich" className="impact-tile"><span><Wallet size={18} aria-hidden="true"/></span><div><strong>{money(totalReceived)}</strong><small>Tổng tiền đã ghi nhận</small></div></Link>
+        <Link href="/?cach=hien-vat#chien-dich" className="impact-tile"><span><Package size={18} aria-hidden="true"/></span><div><strong>{openNeedsCount} nhu cầu</strong><small>Hiện vật đang cần thêm</small></div></Link>
+        <Link href="/lich-tinh-nguyen" className="impact-tile"><span><CalendarDays size={18} aria-hidden="true"/></span><div><strong>{openShifts.length} ca · {openSeats} chỗ</strong><small>Tình nguyện sắp diễn ra</small></div></Link>
+      </section>
+    </>}
     <section className="campaigns" id="chien-dich">
       <DiscoveryToolbar category={category} query={query} sort={sort} count={filtered.length} map={mapMode} mode={mode}/>
       {showMap ? <CampaignMap key={`${category}:${query}`} mode={mode}

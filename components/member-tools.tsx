@@ -1,6 +1,6 @@
 "use client";
 import {createContext,useContext,useState} from "react";
-import {Bookmark,BookmarkCheck,CalendarDays,Compass,Ticket,UserRound} from "lucide-react";
+import {Bookmark,BookmarkCheck,CalendarDays,Compass,Sparkles,Ticket,UserRound} from "lucide-react";
 import Link from "next/link";
 import {usePathname,useRouter} from "next/navigation";
 
@@ -11,11 +11,12 @@ export function MemberTools({name,saved,children}:{name?:string;saved:string[];c
 export function Menu({unread}:{unread:boolean}){
   const user=useContext(Member),path=usePathname();
   const links=[
-    ["/","Khám phá",Compass],["/lich-tinh-nguyen","Tình nguyện",CalendarDays],
-    ["/tra-cuu","Tra phiếu",Ticket],["/tai-khoan",user?"Của tôi":path==="/quan-tri"?"Cá nhân":"Đăng nhập",UserRound]
+    ["/","Khám phá",Compass,false],["/lich-tinh-nguyen","Tình nguyện",CalendarDays,false],
+    ["/tro-ly","Trợ lý AI",Sparkles,true],["/tra-cuu","Tra phiếu",Ticket,false],
+    ["/tai-khoan",user?"Của tôi":path==="/quan-tri"?"Cá nhân":"Đăng nhập",UserRound,false]
   ] as const;
-  return <nav className="menu" aria-label="Điều hướng chính">{links.map(([url,label,Icon])=>
-    <Link key={url} href={url} aria-current={path===url?"page":undefined}><Icon size={19}/>{label}{unread&&url==="/tai-khoan"&&<i className="unread" aria-label="Thông báo mới"/>}</Link>
+  return <nav className="menu" aria-label="Điều hướng chính">{links.map(([url,label,Icon,desktopOnly])=>
+    <Link key={url} href={url} className={desktopOnly?"nav-desktop-only":undefined} aria-current={path===url?"page":undefined}><Icon size={19}/>{label}{unread&&url==="/tai-khoan"&&<i className="unread" aria-label="Thông báo mới"/>}</Link>
   )}</nav>
 }
 export function Save({slug,title}:{slug:string;title:string}){
